@@ -1,0 +1,19 @@
+[package]
+name = "harborctl"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+harbor-core.workspace = true
+anyhow.workspace = true
+clap.workspace = true
+serde_json.workspace = true
+toml.workspace = true
+ctrlc = "3.5.4"
+
+[target.'cfg(windows)'.dependencies]
+windows-service = "0.8.1"
+
+[dev-dependencies]
+tempfile.workspace = true

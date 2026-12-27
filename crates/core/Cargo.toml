@@ -1,0 +1,27 @@
+[package]
+name = "harbor-core"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+harbor-platform.workspace = true
+anyhow.workspace = true
+blake3.workspace = true
+chrono.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+tempfile.workspace = true
+toml.workspace = true
+uuid.workspace = true
+crossbeam-channel = "0.5.17"
+fs2 = "0.4.3"
+globset = "0.4.22"
+lettre = { version = "0.11.26", default-features = false, features = ["builder", "smtp-transport", "native-tls"] }
+notify = "9.0.1"
+parking_lot = "0.13.0"
+rusqlite = { version = "0.44.0", features = ["bundled"] }
+semver = "1.0.28"
+ureq = { version = "3.6.0", default-features = false, features = ["native-tls", "json"] }
+url = "2.5.9"
+walkdir = "3.1.1"

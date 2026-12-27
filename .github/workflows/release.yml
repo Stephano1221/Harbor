@@ -1,0 +1,103 @@
+name: Release
+run-name: Release ${{ inputs.version }}
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        required: true
+        type: string
+        description: Version number to release (e.g., "v1.2.3")
+      is-pre-release:
+        required: false
+        type: boolean
+        description: Is this a pre-release (e.g., alpha, beta, rc)?
+        default: false
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ${{ matrix.platform.os }}
+    strategy:
+      matrix:
+        executable:
+          - { package: harbor-desktop, bin: Harbor, label: Harbor }
+          - { package: harborctl, bin: harborctl, label: harborctl }
+        platform:
+          - { os: ubuntu-latest, label: linux-x64, extension: '' }
+          - { os: ubuntu-24.04-arm, label: linux-arm64, extension: '' }
+          - { os: windows-latest, label: windows-x64, extension: '.exe' }
+    env:
+      executable: ${{ matrix.executable.bin }}${{ matrix.platform.extension }}
+      executable_display_label_prefix: ${{ matrix.executable.label }}-${{ inputs.version }}
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: Install Linux Desktop Dependencies
+        if: runner.os == 'Linux' && matrix.executable.package == 'harbor-desktop'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev libxdo-dev
+
+      - name: Cache Dependencies
+        uses: actions/cache@v4
+        with:
+          key: ${{ matrix.platform.os }}-${{ matrix.executable.package }}-cargo-${{ hashFiles('**/Cargo.lock') }}
+          path: |
+            ~/.cargo/bin/
+            ~/.cargo/registry/index/
+            ~/.cargo/registry/cache/
+            ~/.cargo/git/db/
+            target/
+
+      - name: Print Rust Version
+        run: rustup --version
+        continue-on-error: true
+
+      - name: Build
+        run: cargo build --locked --release --verbose --package ${{ matrix.executable.package }} --bin ${{ matrix.executable.bin }}
+
+      - name: Prepare Release Asset
+        shell: bash
+        run: |
+          mkdir -p assets
+          cp "target/release/$executable" "assets/$executable_display_label_prefix-${{ matrix.platform.label }}${{ matrix.platform.extension }}"
+
+      - name: Upload Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.executable.label }}-${{ matrix.platform.os }}
+          path: assets/*
+          if-no-files-found: error
+
+  release:
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: Download Artifacts
+        uses: actions/download-artifact@v4
+        with:
+          path: assets
+          merge-multiple: true
+
+      - name: Create Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ inputs.version }}
+          PRERELEASE: ${{ inputs.is-pre-release }}
+        run: |
+          options=(--draft --generate-notes --target "$GITHUB_REF_NAME")
+          if [[ "$PRERELEASE" == true ]]; then
+            options+=(--prerelease --latest=false)
+          fi
+          files=(assets/*)
+          if [[ -f LICENSE.txt ]]; then
+            files+=(LICENSE.txt)
+          fi
+          gh release create "$VERSION" "${options[@]}" "${files[@]}"

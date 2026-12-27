@@ -1,0 +1,519 @@
+use crate::{
+    icons::Icon,
+    state::{PreferenceSave, Ui, blocking},
+    widgets::*,
+};
+use dioxus::{core::spawn_forever, prelude::*};
+use harbor_core::config::{Preferences, Transport};
+use std::{collections::BTreeMap, fmt::Display, str::FromStr};
+
+struct PreferenceForm {
+    original: Preferences,
+    values: Preferences,
+    // Retain only edits that cannot yet be represented in Preferences.
+    incomplete: BTreeMap<(usize, &'static str), String>,
+    error: Option<String>,
+}
+
+impl PreferenceForm {
+    fn new(original: Preferences) -> Self {
+        Self {
+            values: original.clone(),
+            original,
+            incomplete: BTreeMap::new(),
+            error: None,
+        }
+    }
+
+    fn changed(&self) -> bool {
+        !self.incomplete.is_empty() || self.values != self.original
+    }
+
+    fn can_save(&self) -> bool {
+        self.incomplete.is_empty() && self.values != self.original
+    }
+
+    fn incomplete_on(&self, tab: usize) -> bool {
+        self.incomplete.keys().any(|&(index, _)| index == tab)
+    }
+
+    fn edit(&mut self) -> &mut Preferences {
+        self.error = None;
+        &mut self.values
+    }
+
+    fn number<T: FromStr>(&mut self, field: (usize, &'static str), text: String) -> Option<T> {
+        self.error = None;
+        match text.parse() {
+            Ok(value) => {
+                self.incomplete.remove(&field);
+                Some(value)
+            }
+            Err(_) => {
+                self.incomplete.insert(field, text);
+                None
+            }
+        }
+    }
+
+    fn committed(&mut self, submitted: &Preferences, saved: &Preferences) {
+        // Preserve edits made during the write. The save removes blank
+        // recipient lines and incorporates the scheduler's current pause.
+        if self.values.mail.recipients == submitted.mail.recipients {
+            self.values
+                .mail
+                .recipients
+                .clone_from(&saved.mail.recipients);
+        }
+        self.values.paused = saved.paused;
+        self.original.clone_from(saved);
+        self.error = None;
+    }
+}
+
+#[component]
+fn PreferenceNumber<T: Copy + PartialEq + Display + FromStr + 'static>(
+    mut form: Signal<PreferenceForm>,
+    tab: usize,
+    label: &'static str,
+    value: T,
+    #[props(default = "")] hint: &'static str,
+    changed: EventHandler<T>,
+) -> Element {
+    let state = form.read();
+    let field = (tab, label);
+    let incomplete = state.incomplete.get(&field);
+    rsx! {
+        NumberInput {
+            label,
+            value: incomplete.cloned().unwrap_or_else(|| value.to_string()),
+            hint,
+            invalid: incomplete.is_some(),
+            changed: move |text| {
+                let parsed = form.write().number(field, text);
+                if let Some(value) = parsed {
+                    changed.call(value);
+                }
+            },
+        }
+    }
+}
+
+#[component]
+pub fn PreferencesPage() -> Element {
+    let ui = use_context::<Ui>();
+    let mut form = use_signal(|| PreferenceForm::new(ui.model.peek().config.preferences.clone()));
+    let mut save = ui.preference_save;
+    let saving = *save.read() != PreferenceSave::Idle;
+    // An untouched form follows a save that finished while this page was
+    // being reopened. Never overwrite a draft with a background refresh.
+    use_effect(move || {
+        let committed = &ui.model.read().config.preferences;
+        let refresh = {
+            let current = form.read();
+            !current.changed() && current.original != *committed
+        };
+        if refresh && *save.read() == PreferenceSave::Idle {
+            form.set(PreferenceForm::new(committed.clone()));
+        }
+    });
+    let mut tab = use_signal(|| 0usize);
+    let current = tab();
+    let snapshot = form.read();
+    let p = &snapshot.values;
+    let mail = &p.mail;
+    let close_hint = match (snapshot.original.close_to_tray, p.close_to_tray) {
+        (true, true) => "Closing hides Harbor. Reopen it from the notification area.",
+        (false, false) => "Closing exits Harbor and stops its desktop scheduler.",
+        (true, false) => "Click 'Save changes' to exit Harbor when you close the window.",
+        (false, true) => "Click 'Save changes' to keep Harbor running when you close the window.",
+    };
+    let path = crate::paths::label(&ui.data().config_path());
+    let version = env!("CARGO_PKG_VERSION");
+    let mut message = use_signal(String::new);
+    let mut release = use_signal(|| None::<harbor_core::Release>);
+    let downloading = use_signal(|| false);
+    rsx! {
+        header { class: "page-head",
+            h1 { "Preferences" }
+            div { class: "actions",
+                button {
+                    class: "btn",
+                    disabled: saving || !snapshot.changed(),
+                    onclick: move |_| {
+                        form.set(PreferenceForm::new(ui.model.peek().config.preferences.clone()));
+                    },
+                    "Reset"
+                }
+                button {
+                    class: "btn primary",
+                    disabled: saving || !snapshot.can_save(),
+                    onclick: move |_| {
+                        if *save.peek() != PreferenceSave::Idle || !form.peek().can_save() {
+                            return;
+                        }
+                        let home = ui.data();
+                        let before = form.peek().original.clone();
+                        let submitted = form.peek().values.clone();
+                        let mut draft = submitted.clone();
+                        draft.mail.recipients.retain(|r| !r.trim().is_empty());
+                        save.set(PreferenceSave::Saving);
+                        // Save belongs to the desktop, even if the Preferences
+                        // component is unmounted while the write is in flight.
+                        spawn_forever(async move {
+                            let result = blocking(move || home.save_preferences(before, draft)).await;
+                            let close = *save.peek() == PreferenceSave::ClosePending;
+                            save.set(PreferenceSave::Idle);
+                            match result {
+                                Ok(saved) => {
+                                    let keep_running = saved.close_to_tray;
+                                    if let Ok(mut current) = form.try_write() {
+                                        current.committed(&submitted, &saved);
+                                    }
+                                    ui.preferences_saved(saved);
+                                    if close && !keep_running {
+                                        ui.quit_now();
+                                    } else {
+                                        ui.notify("Preferences saved", false, None);
+                                    }
+                                }
+                                Err(e) => {
+                                    if close {
+                                        ui.show();
+                                    }
+                                    if let Ok(mut current) = form.try_write() {
+                                        current.error = Some(e);
+                                    } else {
+                                        ui.notify(e, true, None);
+                                    }
+                                }
+                            }
+                        });
+                    },
+                    Icon { name: "check", size: 17 }
+                    if saving { "Saving…" } else { "Save changes" }
+                }
+            }
+        }
+        if let Some(error) = &snapshot.error {
+            div { class: "editor-error", role: "alert",
+                Icon { name: "warning" }
+                pre { "{error}" }
+                button { class: "icon-btn", title: "Dismiss", onclick: move |_| form.write().error = None,
+                    Icon { name: "x" }
+                }
+            }
+        }
+        div { class: "scroller",
+            div { class: "tabs pref-tabs",
+                for (index, label) in ["General", "Email reports", "Updates"].into_iter().enumerate() {
+                    button {
+                        class: if current == index { "tab current" } else { "tab" },
+                        onclick: move |_| tab.set(index),
+                        "{label}"
+                        if snapshot.incomplete_on(index) {
+                            span {
+                                class: "red",
+                                role: "img",
+                                "aria-label": "Check numeric fields",
+                                title: "Enter valid numbers on this tab to save changes.",
+                                Icon { name: "warning", size: 15 }
+                            }
+                        }
+                    }
+                }
+            }
+            div { class: "form-stack settings-form",
+                match current {
+                    0 => rsx! {
+                        h3 { "Desktop" }
+                        Check {
+                            label: "Keep Harbor running in the tray when the window closes",
+                            value: p.close_to_tray,
+                            hint: close_hint,
+                            changed: move |v| form.write().edit().close_to_tray = v,
+                        }
+                        hr {}
+                        h3 { "Scheduler" }
+                        div { class: "grid two",
+                            PreferenceNumber {
+                                form,
+                                tab: current,
+                                label: "Concurrent jobs",
+                                value: p.concurrent,
+                                hint: "One to 32. Named queues still run serially.",
+                                changed: move |v| form.write().edit().concurrent = v,
+                            }
+                            PreferenceNumber {
+                                form,
+                                tab: current,
+                                label: "Check connections every (s)",
+                                value: p.probe_secs,
+                                changed: move |v| form.write().edit().probe_secs = v,
+                            }
+                        }
+                        PreferenceNumber {
+                            form,
+                            tab: current,
+                            label: "Scheduler tick (s)",
+                            value: p.tick_secs,
+                            changed: move |v| form.write().edit().tick_secs = v,
+                        }
+                        hr {}
+                        div {
+                            h3 { "Configuration" }
+                            p { class: "subtitle path-value", "{path}" }
+                        }
+                        div { class: "actions",
+                            button { class: "btn", onclick: move |_| crate::exchange::export(ui, None),
+                                Icon { name: "restore", size: 16 }
+                                "Export settings and jobs"
+                            }
+                            div { class: "spacer" }
+                            button { class: "btn", onclick: move |_| ui.quit(),
+                                Icon { name: "quit", size: 16 }
+                                "Quit Harbor"
+                            }
+                        }
+                    },
+                    1 => rsx! {
+                        div {
+                            h3 { "SMTP delivery" }
+                            p { class: "subtitle",
+                                "Enable reports per backup under Automation. Preview runs never send email."
+                            }
+                        }
+                        div { class: "grid two",
+                            TextField {
+                                label: "Server",
+                                value: mail.server.clone(),
+                                placeholder: "smtp.example.com",
+                                changed: move |v| form.write().edit().mail.server = v,
+                            }
+                            PreferenceNumber {
+                                form,
+                                tab: current,
+                                label: "Port",
+                                value: mail.port,
+                                changed: move |v| form.write().edit().mail.port = v,
+                            }
+                            Select {
+                                label: "Connection",
+                                items: Transport::ALL,
+                                value: mail.transport,
+                                changed: move |v| form.write().edit().mail.transport = v,
+                            }
+                            PreferenceNumber {
+                                form,
+                                tab: current,
+                                label: "Timeout (s)",
+                                value: mail.timeout_secs,
+                                changed: move |v| form.write().edit().mail.timeout_secs = v,
+                            }
+                        }
+                        TextField {
+                            label: "Generic credential name",
+                            value: mail.credential.clone(),
+                            hint: "Use a Windows Credential Manager entry. Leave blank for a relay without authentication.",
+                            changed: move |v| form.write().edit().mail.credential = v,
+                        }
+                        TextField {
+                            label: "From",
+                            value: mail.from.clone(),
+                            placeholder: "backup@example.com",
+                            changed: move |v| form.write().edit().mail.from = v,
+                        }
+                        Lines {
+                            label: "Recipients",
+                            value: mail.recipients.join("\n"),
+                            hint: "One email address per line.",
+                            changed: move |v: String| {
+                                form.write().edit().mail.recipients = lines(v);
+                            },
+                        }
+                        TextField {
+                            label: "Subject prefix",
+                            value: mail.subject.clone(),
+                            changed: move |v| form.write().edit().mail.subject = v,
+                        }
+                    },
+                    _ => rsx! {
+                        div {
+                            h3 { "Harbor Backup {version}" }
+                            p { class: "subtitle",
+                                "Use a trusted update manifest from your deployment. Updates are never installed automatically."
+                            }
+                        }
+                        TextField {
+                            label: "Manifest URL or local path",
+                            value: p.update_manifest.clone(),
+                            placeholder: "https://example.com/harbor/releases.json",
+                            changed: move |v| form.write().edit().update_manifest = v,
+                        }
+                        TextField {
+                            label: "Channel",
+                            value: p.update_channel.clone(),
+                            changed: move |v| form.write().edit().update_channel = v,
+                        }
+                        Check {
+                            label: "Check for updates when Harbor opens",
+                            value: p.check_updates,
+                            changed: move |v| form.write().edit().check_updates = v,
+                        }
+                        div { class: "actions",
+                            button {
+                                class: "btn",
+                                onclick: move |_| {
+                                    let draft = form.peek().values.clone();
+                                    message.set("Checking…".into());
+                                    release.set(None);
+                                    spawn(async move {
+                                        match blocking(move || harbor_core::check_update(&draft)).await {
+                                            Ok(None) => message.set("No newer release is available.".into()),
+                                            Ok(Some(r)) => {
+                                                message.set(format!("Version {} is available", r.version));
+                                                release.set(Some(r));
+                                            }
+                                            Err(e) => message.set(e),
+                                        }
+                                    });
+                                },
+                                Icon { name: "refresh", size: 15 }
+                                "Check now"
+                            }
+                        }
+                        if !message().is_empty() {
+                            p { class: "subtitle", "{message}" }
+                        }
+                        if let Some(r) = release() {
+                            p { "{r.notes}" }
+                            if r.blake3.is_some() {
+                                p { class: "path-value", "{r.url}" }
+                                div { class: "actions",
+                                    button {
+                                        class: "btn",
+                                        disabled: downloading(),
+                                        onclick: move |_| download(r.clone(), downloading, message),
+                                        "Download and verify"
+                                    }
+                                }
+                            } else {
+                                a {
+                                    class: "path-value",
+                                    href: "{r.url}",
+                                    target: "_blank",
+                                    rel: "noopener noreferrer",
+                                    "{r.url}"
+                                }
+                            }
+                        }
+                    },
+                }
+            }
+        }
+    }
+}
+
+fn download(
+    package: harbor_core::Release,
+    mut downloading: Signal<bool>,
+    mut message: Signal<String>,
+) {
+    spawn(async move {
+        let Some(folder) = rfd::AsyncFileDialog::new()
+            .set_title("Save update package")
+            .pick_folder()
+            .await
+        else {
+            return;
+        };
+        downloading.set(true);
+        message.set("Downloading and checking package…".into());
+        match blocking(move || package.download(folder.path())).await {
+            Ok(path) => message.set(format!(
+                "Verified package saved to {}",
+                crate::paths::label(&path)
+            )),
+            Err(e) => message.set(e),
+        }
+        downloading.set(false);
+    });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn empty_or_overflowing_numbers_can_be_reset_but_cannot_be_saved() {
+        let mut form = PreferenceForm::new(Preferences::default());
+        let jobs = (0, "Concurrent jobs");
+        let port = (1, "Port");
+        assert_eq!(form.number::<usize>(jobs, String::new()), None);
+        assert!(form.changed());
+        assert!(!form.can_save());
+        assert!(form.incomplete_on(0));
+        assert!(!form.incomplete_on(1));
+        assert_eq!(form.number::<u16>(port, "65536".into()), None);
+        assert_eq!(form.number::<usize>(jobs, "2".into()), Some(2));
+        assert!(!form.incomplete_on(0));
+        assert!(form.incomplete_on(1));
+        assert!(!form.can_save());
+        assert_eq!(form.number::<u16>(port, "587".into()), Some(587));
+        assert!(!form.changed());
+        form.error = Some("Rejected draft".into());
+        form.edit().concurrent = 3;
+        assert!(form.error.is_none());
+        assert!(form.can_save());
+        assert_eq!(form.number::<usize>(jobs, String::new()), None);
+        assert!(!form.can_save());
+        let reset = PreferenceForm::new(form.original);
+        assert!(!reset.changed());
+        assert_eq!(reset.values.concurrent, 2);
+    }
+
+    #[test]
+    fn changing_and_reverting_preferences_across_tabs_returns_to_clean() {
+        let defaults = Preferences::default();
+        let mut form = PreferenceForm::new(defaults.clone());
+        assert!(!form.changed());
+        form.values.close_to_tray = !defaults.close_to_tray;
+        assert!(form.changed());
+        form.values.update_channel = "beta".into();
+        form.values.close_to_tray = defaults.close_to_tray;
+        assert!(form.changed());
+        form.values.update_channel = defaults.update_channel;
+        assert!(!form.changed());
+        form.values.mail.recipients = lines("one@example.org".into());
+        assert!(form.changed());
+        form.values.mail.recipients = lines(String::new());
+        assert!(!form.changed());
+    }
+
+    #[test]
+    fn saved_form_tracks_normalized_recipients_and_external_pause() {
+        let mut form = PreferenceForm::new(Preferences::default());
+        form.values.mail.recipients = lines("one@example.org\n".into());
+        let submitted = form.values.clone();
+        let mut saved = submitted.clone();
+        saved.mail.recipients.pop();
+        saved.paused = true;
+        form.committed(&submitted, &saved);
+        assert!(!form.changed());
+        assert_eq!(form.values, saved);
+    }
+
+    #[test]
+    fn edits_during_save_survive_the_commit_and_remain_unsaved() {
+        let mut form = PreferenceForm::new(Preferences::default());
+        form.values.concurrent = 3;
+        let submitted = form.values.clone();
+        form.values.concurrent = 4;
+        form.values.mail.recipients = lines("late@example.org".into());
+        form.committed(&submitted, &submitted);
+        assert!(form.changed());
+        assert_eq!(form.values.concurrent, 4);
+        assert_eq!(form.values.mail.recipients, ["late@example.org"]);
+        assert_eq!(form.original.concurrent, 3);
+    }
+}

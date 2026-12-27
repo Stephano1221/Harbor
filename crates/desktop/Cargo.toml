@@ -1,0 +1,26 @@
+[package]
+name = "harbor-desktop"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+
+[[bin]]
+name = "Harbor"
+path = "src/main.rs"
+
+[dependencies]
+harbor-core.workspace = true
+anyhow.workspace = true
+chrono.workspace = true
+toml.workspace = true
+tempfile.workspace = true
+dioxus = { version = "0.7.10", default-features = false, features = ["desktop", "launch", "lib"] }
+rfd = "0.18.0"
+tokio = { version = "1.55.0", features = ["time", "rt", "sync"] }
+tray-icon = "0.21.3"
+
+[target.'cfg(windows)'.dependencies]
+harbor-platform.workspace = true
+
+[build-dependencies]
+winresource = "0.1"

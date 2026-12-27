@@ -1,0 +1,22 @@
+[package]
+name = "harbor-platform"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+anyhow.workspace = true
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { workspace = true, features = [
+    "Win32_Foundation", "Win32_Security", "Win32_Security_Authorization",
+    "Win32_Security_Credentials", "Win32_Storage_FileSystem", "Win32_System_IO",
+    "Win32_System_Ioctl", "Win32_System_Power", "Win32_System_Threading",
+    "Win32_System_SystemInformation", "Win32_NetworkManagement_WNet",
+    "Win32_UI_WindowsAndMessaging", "Win32_System_Shutdown", "Win32_Graphics_Gdi",
+    "Win32_System_LibraryLoader", "Win32_Devices_DeviceAndDriverInstallation",
+    "Win32_Devices_Properties", "Win32_System_WindowsProgramming"
+] }
+
+[dev-dependencies]
+tempfile.workspace = true
