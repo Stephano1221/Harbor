@@ -18,7 +18,13 @@ permissions:
   contents: write
 
 jobs:
+  notices:
+    permissions:
+      contents: read
+    uses: ./.github/workflows/third-party-notices.yml
+
   build:
+    needs: notices
     runs-on: ${{ matrix.platform.os }}
     strategy:
       matrix:
@@ -60,17 +66,36 @@ jobs:
       - name: Build
         run: cargo build --locked --release --verbose --package ${{ matrix.executable.package }} --bin ${{ matrix.executable.bin }}
 
-      - name: Prepare Release Asset
-        shell: bash
+      - name: Download Third-Party Notices
+        uses: actions/download-artifact@v4
+        with:
+          name: third-party-notices
+
+      - name: Prepare Release Archive
+        shell: python
+        env:
+          PLATFORM: ${{ matrix.platform.label }}
         run: |
-          mkdir -p assets
-          cp "target/release/$executable" "assets/$executable_display_label_prefix-${{ matrix.platform.label }}${{ matrix.platform.extension }}"
+          import os
+          from pathlib import Path
+          from zipfile import ZipFile, ZIP_DEFLATED
+
+          binary = Path("target/release") / os.environ["executable"]
+          name = f"{os.environ['executable_display_label_prefix']}-{os.environ['PLATFORM']}.zip"
+          if "/" in name or "\\" in name:
+              raise ValueError("Version must not contain path separators")
+          Path("assets").mkdir(exist_ok=True)
+          with ZipFile(Path("assets") / name, "w", ZIP_DEFLATED) as archive:
+              archive.write(binary, binary.name)
+              archive.write("THIRD-PARTY-NOTICES.txt")
+              if Path("LICENSE.txt").is_file():
+                  archive.write("LICENSE.txt")
 
       - name: Upload Artifact
         uses: actions/upload-artifact@v4
         with:
           name: ${{ matrix.executable.label }}-${{ matrix.platform.os }}
-          path: assets/*
+          path: assets/*.zip
           if-no-files-found: error
 
   release:
