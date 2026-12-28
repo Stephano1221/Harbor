@@ -351,7 +351,7 @@ pub fn Detail(id: Uuid) -> Element {
                     title: "Export job",
                     "aria-label": "Export job",
                     onclick: move |_| crate::exchange::export(ui, Some(id)),
-                    Icon { name: "restore", size: 17 }
+                    Icon { name: "export", size: 17 }
                 }
                 button {
                     class: "icon-btn bordered red",

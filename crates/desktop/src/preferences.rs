@@ -266,7 +266,7 @@ pub fn PreferencesPage() -> Element {
                         }
                         div { class: "actions",
                             button { class: "btn", onclick: move |_| crate::exchange::export(ui, None),
-                                Icon { name: "restore", size: 16 }
+                                Icon { name: "export", size: 16 }
                                 "Export settings and jobs"
                             }
                             div { class: "spacer" }
