@@ -52,8 +52,13 @@ fn tray() -> anyhow::Result<tray_icon::TrayIcon> {
 pub fn use_commands(ui: Ui) {
     let tray = use_hook(|| tray().ok());
     let available = tray.is_some();
-    use_effect(|| {
-        let _ = desktop::window().webview.focus();
+    let hidden = use_hook(|| ui.model.peek().config.preferences.start_in_tray);
+    use_effect(move || {
+        if hidden && !available {
+            ui.show();
+        } else if !hidden {
+            let _ = desktop::window().webview.focus();
+        }
     });
     // Dioxus invokes native event handlers before applying its close
     // behavior. Read the committed preference here, at the actual close,

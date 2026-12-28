@@ -18,6 +18,8 @@ A Windows desktop app for automatic, one-way folder backups. Harbor keeps the cu
 
 Harbor opens one desktop per Windows session. Launching **Harbor.exe** again brings the same window forward, including when hidden or minimized. It keeps the current profile and any unsaved draft.
 
+**Preferences → General → Desktop** has two independent launch options, both off by default. **Launch Harbor when I sign in to Windows** registers this executable and profile for your Windows account. **Start Harbor in the tray** hides the window and taskbar button on launch, including manual launches. Enable both to start quietly at sign-in. Click **Save changes** to apply your choices. Click the tray icon or launch Harbor again to open the window.
+
 Closing the window normally leaves the scheduler running in the notification area. To exit when you close the window, open **Preferences → General → Desktop**, clear **Keep Harbor running in the tray when the window closes** and click **Save changes**. You can always exit with **Quit Harbor** in Preferences or the notification menu. Automatic jobs need a running desktop instance, `harborctl watch`, or the [optional service](docs/WINDOWS.md). This package makes no startup or service changes by itself.
 
 ## What is protected
