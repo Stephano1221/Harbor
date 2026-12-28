@@ -196,6 +196,7 @@ New jobs in the desktop editor start with `trigger = "realtime"`. The CLI templa
 | `probe_secs` | `15` | Seconds between checks for connected volumes and reachable shares. |
 | `tick_secs` | `1` | Seconds between scheduler evaluations. |
 | `paused` | `false` | Global pause for scheduled work. |
+| `start_in_tray` | `false` | Start in the notification area without a window or taskbar button. Windows sign-in registration is managed separately in Desktop preferences. |
 | `close_to_tray` | `true` | Minimize the desktop app to its tray icon on close. |
 | `check_updates` | `false` | Poll the optional update manifest on desktop startup. |
 | `update_manifest` | `""` | HTTPS manifest URL or absolute file path for private deployments. |

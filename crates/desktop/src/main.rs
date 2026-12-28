@@ -61,7 +61,10 @@ fn main() {
         Err(e) => return startup_error(e),
     };
     let theme = theme::Theme::load(home.path());
+    let model = state::Model::startup(&home);
     let window = WindowBuilder::new()
+        .with_visible(!model.config.preferences.start_in_tray)
+        .with_focused(!model.config.preferences.start_in_tray)
         .with_theme(Some(theme.window()))
         .with_title("Harbor Backup")
         .with_inner_size(LogicalSize::new(1140., 760.))
@@ -82,6 +85,7 @@ fn main() {
     let launcher = LaunchBuilder::desktop()
         .with_cfg(config)
         .with_context(home)
+        .with_context(model)
         .with_context(theme);
     #[cfg(windows)]
     let launcher = launcher.with_context(activation);

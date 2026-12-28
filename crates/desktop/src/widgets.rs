@@ -214,6 +214,7 @@ pub fn NumberInput(
 
 #[component]
 pub fn Check(
+    #[props(default = false)] disabled: bool,
     label: &'static str,
     value: bool,
     #[props(default = "")] hint: &'static str,
@@ -223,6 +224,7 @@ pub fn Check(
         label { class: "check",
             input {
                 r#type: "checkbox",
+                disabled,
                 checked: value,
                 onchange: move |e| changed.call(e.checked()),
             }

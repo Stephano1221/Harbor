@@ -49,7 +49,7 @@ pub struct Model {
 impl Model {
     // The native window can close before the first background history
     // refresh. Seed its policy from the saved config, never a form draft.
-    fn startup(home: &Home) -> Self {
+    pub fn startup(home: &Home) -> Self {
         let mut model = Self::default();
         match home.load() {
             Ok(config) => model.config = config,
@@ -131,7 +131,7 @@ pub struct Ui {
 }
 
 pub fn use_ui(home: Home) -> Ui {
-    let model = use_signal(|| Model::startup(&home));
+    let model = use_signal(consume_context::<Model>);
     let ui = Ui {
         home: use_signal(|| home),
         model,
@@ -387,7 +387,9 @@ mod tests {
         let mut dom = VirtualDom::new(|| rsx! {});
         dom.rebuild_in_place();
         dom.in_scope(ScopeId::ROOT, || {
-            check(use_ui(Home::open(profile.path()).unwrap()));
+            let home = Home::open(profile.path()).unwrap();
+            provide_context(Model::startup(&home));
+            check(use_ui(home));
         });
     }
 
@@ -433,6 +435,23 @@ mod tests {
             ui.new_job();
             assert_eq!(*ui.dialog.peek(), Dialog::None);
         });
+    }
+
+    #[test]
+    fn tray_launch_is_opt_in_and_independent_of_close_behavior() {
+        let profile = tempfile::tempdir().unwrap();
+        let home = Home::open(profile.path()).unwrap();
+        let original = Model::startup(&home).config.preferences;
+        assert!(!original.start_in_tray);
+        let mut draft = original.clone();
+        draft.start_in_tray = true;
+        draft.close_to_tray = false;
+        home.save_preferences(original, draft).unwrap();
+        let saved = Model::startup(&home).config.preferences;
+        assert!(saved.start_in_tray);
+        assert!(!saved.close_to_tray);
+        std::fs::write(home.config_path(), "invalid [").unwrap();
+        assert!(!Model::startup(&home).config.preferences.start_in_tray);
     }
 
     #[test]
