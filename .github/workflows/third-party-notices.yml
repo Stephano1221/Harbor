@@ -1,0 +1,146 @@
+name: Third-Party Notices
+
+on:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  generate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Generate notices from locked release dependencies
+        shell: python
+        run: |
+          import json
+          import re
+          import subprocess
+          from collections import defaultdict
+          from pathlib import Path
+
+          # Cover both executables, including build and test dependencies.
+          packages = {}
+          for target in ("x86_64-pc-windows-msvc", "x86_64-unknown-linux-gnu", "aarch64-unknown-linux-gnu"):
+              metadata = subprocess.check_output([
+                  "cargo", "metadata", "--locked", "--format-version", "1", "--filter-platform", target
+              ])
+              for pkg in json.loads(metadata)["packages"]:
+                  if pkg["source"]:
+                      packages[pkg["id"]] = pkg
+
+          def read(path):
+              text = path.read_text(encoding="utf-8-sig").strip()
+              if not text:
+                  raise ValueError(f"Empty licence file: {path}")
+              return text
+
+          mit = read(Path("scripts/licenses/MIT.txt")).split("\n\n", 2)[2]
+          apache = read(Path("scripts/licenses/Apache-2.0.txt"))
+          end = "END OF TERMS AND CONDITIONS"
+          terms, appendix = apache.split(end, 1)
+
+          def normalized(text):
+              text = re.sub(r"https?://www.apache.org/licenses/(LICENSE-2.0)?", "APACHE_URL", text)
+              return " ".join(text.replace("{", "[").replace("}", "]").split())
+
+          template = "Copyright [yyyy] [name of copyright owner]"
+          before, after = normalized(appendix).split(template)
+
+          # These published MIT crates omit the workspace licence file.
+          missing = {
+              "dlopen2": "Copyright (c) 2017 Szymon Wieloch\nCopyright (C) 2019 Ahmed Masud <ahmed.masud@saf.ai>\nCopyright (C) 2022 OpenByte <development.openbyte@gmail.com>",
+              "sledgehammer_bindgen": "Copyright (c) Evan Almloff and contributors",
+              "sledgehammer_utils": "Copyright (c) Evan Almloff and contributors",
+              "webview2-com": "Copyright (c) 2021 Bill Avery",
+          }
+          missing["dlopen2_derive"] = missing["dlopen2"]
+          missing["sledgehammer_bindgen_macro"] = missing["sledgehammer_bindgen"]
+          missing["webview2-com-macros"] = missing["webview2-com-sys"] = missing["webview2-com"]
+
+          # Compare only whitespace for standard MIT bodies. Preserve any other wording.
+          groups = defaultdict(list)
+          attributions = defaultdict(set)
+          groups[apache].append("Rust standard library (https://github.com/rust-lang/rust)")
+
+          def include(label, text):
+              # Preserve custom appendices, exceptions and attribution after the terms.
+              body, _, extra = text.partition(end)
+              if normalized(body) == normalized(terms):
+                  suffix = normalized(extra)
+                  if suffix.startswith(before) and suffix.endswith(after):
+                      notice = suffix[len(before):-len(after)].strip()
+                      if notice == template:
+                          extra = ""
+                      elif notice and notice in extra:
+                          attributions[label].add(notice)
+                          extra = ""
+                  groups[apache].append(label)
+                  if not extra.strip():
+                      return
+                  text = extra.strip()
+
+              prefix, start, rest = text.partition("Permission is hereby granted")
+              if start and (start + rest).split() == mit.split():
+                  prefix = re.sub(r"^(?:The )?MIT License(?: \(MIT\))?\s*", "", prefix, flags=re.I).strip()
+                  if prefix:
+                      label += "\n" + prefix
+                  text = mit
+              groups[text].append(label)
+
+          for key in sorted(packages):
+              pkg = packages[key]
+              name, version = pkg["name"], pkg["version"]
+              label = f"{name} {version}"
+              root = Path(pkg["manifest_path"]).parent
+              files = {p for p in root.iterdir() if p.is_file() and
+                       re.match(r"^(licen[cs]e|copying|unlicense|notice)", p.name, re.I)}
+              if pkg["license_file"]:
+                  files.add(root / pkg["license_file"])
+              if name == "ring":
+                  files.update(p for p in root.rglob("LICENSE*") if p.is_file())
+
+              # Select Apache only for simple alternatives, never for AND expressions.
+              expression = pkg["license"] or ""
+              alternatives = re.split(r"\s+OR\s+|\s*/\s*", expression)
+              if "Apache-2.0" in alternatives and not re.search(r"\bAND\b|[()]", expression):
+                  groups[apache].append(label)
+                  files = {p for p in files if not re.fullmatch(
+                      r"LICENSE[-_](?:A2LLVM|MIT0?|ZLIB|0BSD|BSD|CC0|ISC|Apache-2.0_WITH_LLVM-exception)(?:\.md|\.txt)?",
+                      p.name, re.I)}
+              elif not files:
+                  if expression != "MIT" or name not in missing:
+                      raise ValueError(f"Review missing licence for {label} ({expression})")
+                  groups[mit].append(label + "\n" + missing[name])
+
+              for path in sorted(files):
+                  entry = label
+                  if "MPL-2.0" in expression:
+                      entry += f"\nSource: https://crates.io/api/v1/crates/{name}/{version}/download"
+                  include(entry, read(path))
+
+          sections = [
+              "Harbor and harborctl | Third-party software",
+              "This inventory covers Windows and Linux builds, including build and test dependencies.",
+              "SQLite is in the public domain (https://sqlite.org/copyright.html).\n"
+              "WebView2 Loader | Microsoft Corporation | https://aka.ms/webview2",
+          ]
+          for title, text in [("MIT LICENSE", mit), ("APACHE LICENSE 2.0", apache)]:
+              entries = sorted(set(groups.pop(text, [])))
+              if text == apache:
+                  entries = ["\n".join([name, *sorted(attributions[name])]) for name in entries]
+              sections.extend([title + "\n" + "=" * len(title), "\n\n".join(entries), text])
+          sections.append("OTHER LICENCES AND NOTICES\n==========================")
+          for text, entries in groups.items():
+              sections.extend(["\n".join(sorted(set(entries))), text])
+
+          Path("THIRD-PARTY-NOTICES.txt").write_text("\n\n".join(sections) + "\n", encoding="utf-8")
+          print(f"Prepared notices for {len(packages)} Cargo packages.")
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: third-party-notices
+          path: THIRD-PARTY-NOTICES.txt
+          if-no-files-found: error
