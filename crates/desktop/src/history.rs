@@ -94,7 +94,7 @@ pub fn Runs(#[props(default)] job: Option<Uuid>) -> Element {
                     filter.set(e.value().parse().unwrap_or(0));
                     offset.set(0);
                 },
-                for (i, label) in ["All runs", "Backups", "Previews", "Verifications", "Issues"].iter().enumerate() {
+                for (i , label) in ["All runs", "Backups", "Previews", "Verifications", "Issues"].iter().enumerate() {
                     option { value: "{i}", "{label}" }
                 }
             }
@@ -364,7 +364,7 @@ pub fn Versions(job: Job, busy: bool) -> Element {
                                                 class: "btn tiny",
                                                 disabled: restoring() || v.record == VersionRecord::Unexpected,
                                                 onclick: move |_| restore(ui, j.clone(), v.key.clone(), v.record, restoring),
-                                                Icon { name: "restore", size: 15 }
+                                                Icon { name: "import", size: 15 }
                                                 "Restore"
                                             }
                                         }
@@ -481,7 +481,7 @@ pub fn RunLog(report: Report) -> Element {
                     if events.read().is_empty() {
                         p { class: "no-events", "No events to display." }
                     }
-                    for (i, e) in events.read().iter().enumerate() {
+                    for (i , e) in events.read().iter().enumerate() {
                         if i == 0 || events.read()[i - 1].phase != e.phase {
                             h4 { "{e.phase:?}" }
                         }
