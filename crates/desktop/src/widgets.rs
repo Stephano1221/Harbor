@@ -215,6 +215,7 @@ pub fn NumberInput(
 #[component]
 pub fn Check(
     #[props(default = false)] disabled: bool,
+    #[props(default = false)] mixed: bool,
     label: &'static str,
     value: bool,
     #[props(default = "")] hint: &'static str,
@@ -225,6 +226,7 @@ pub fn Check(
             input {
                 r#type: "checkbox",
                 disabled,
+                "aria-checked": if mixed { "mixed" },
                 checked: value,
                 onchange: move |e| changed.call(e.checked()),
             }

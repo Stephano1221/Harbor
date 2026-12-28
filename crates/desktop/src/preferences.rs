@@ -145,12 +145,19 @@ pub fn PreferencesPage() -> Element {
         Ok(entry) => rsx! {
             Check {
                 label: "Launch Harbor when I sign in to Windows",
-                hint: "Use this copy of Harbor and this profile for your Windows account.",
-                value: entry.enabled,
+                hint: {
+                    if entry.other_copy_or_profile() {
+                        "Another copy or profile of Harbor is launching at sign-in. Click once to turn it off or twice to use this copy and profile."
+                    } else {
+                        "Use this copy of Harbor and this profile for your Windows account."
+                    }
+                },
+                value: entry.enabled(),
+                mixed: entry.other_copy_or_profile(),
                 disabled: saving,
                 changed: move |v| {
                     if let Ok(entry) = &mut *startup.write() {
-                        entry.enabled = v;
+                        entry.set_enabled(v);
                     }
                     form.write().error = None;
                 },
@@ -200,8 +207,6 @@ pub fn PreferencesPage() -> Element {
                         #[cfg(windows)]
                         let registration = startup.peek().clone().ok();
                         save.set(PreferenceSave::Saving);
-                        // Save belongs to the desktop, even if the Preferences
-                        // component is unmounted while the write is in flight.
                         spawn_forever(async move {
                             let result = blocking(move || {
                                 let persist = || home.save_preferences(before, draft);

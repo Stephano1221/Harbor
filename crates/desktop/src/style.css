@@ -189,6 +189,8 @@ select.small-select {height:34px;width:140px;font-size:13px}
 .align-field {align-self:end}
 .check {display:flex;align-items:flex-start;gap:10px;cursor:pointer}
 .check input {margin-top:3px}
+.check input[aria-checked="mixed"] {appearance:none;border-radius:3px;background:var(--accent);display:grid;place-items:center}
+.check input[aria-checked="mixed"]::before {content:"";width:10px;border-top:2px solid var(--on-primary)}
 .check small {margin-top:2px}
 .check .label {font-size:13.5px;font-weight:510}
 .week {display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:6px}

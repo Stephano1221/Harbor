@@ -81,23 +81,40 @@ fn command(exe: &Path, home: &Path) -> OsString {
 pub struct Startup {
     original: Option<OsString>,
     target: OsString,
-    pub enabled: bool,
+    selected: Option<OsString>,
 }
 
 impl Startup {
     pub fn load(home: &Path) -> Result<Self> {
         let original = read().context("Read Harbor's Windows startup setting")?;
         let target = command(&std::env::current_exe()?, home);
-        let enabled = original.as_ref() == Some(&target);
-        Ok(Self {
+        Ok(Self::new(original, target))
+    }
+
+    fn new(original: Option<OsString>, target: OsString) -> Self {
+        Self {
+            selected: original.clone(),
             original,
             target,
-            enabled,
-        })
+        }
+    }
+
+    pub fn enabled(&self) -> bool {
+        self.selected.is_some()
+    }
+
+    pub fn other_copy_or_profile(&self) -> bool {
+        self.selected
+            .as_ref()
+            .is_some_and(|entry| entry != &self.target)
+    }
+
+    pub fn set_enabled(&mut self, enabled: bool) {
+        self.selected = enabled.then(|| self.target.clone());
     }
 
     pub fn changed(&self) -> bool {
-        self.enabled != (self.original.as_ref() == Some(&self.target))
+        self.selected != self.original
     }
 
     pub fn save_with<T>(&self, save: impl FnOnce() -> Result<T>) -> Result<T> {
@@ -108,7 +125,7 @@ impl Startup {
             read()? == self.original,
             "Windows startup changed elsewhere. Reset preferences and try again."
         );
-        write(self.enabled.then_some(&self.target))?;
+        write(self.selected.as_ref())?;
         save().map_err(|error| {
             if let Err(rollback) = write(self.original.as_ref()) {
                 return error.context(format!(
@@ -123,6 +140,43 @@ impl Startup {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn another_copy_or_profile_is_preserved_until_cleared_or_replaced() {
+        let exe = Path::new(r"C:\Harbor\Harbor.exe");
+        let home = Path::new(r"C:\Profile");
+        let current = command(exe, home);
+        for other in [
+            command(Path::new(r"D:\Harbor\Harbor.exe"), home),
+            command(exe, Path::new(r"C:\Second profile")),
+        ] {
+            let mut entry = Startup::new(Some(other.clone()), current.clone());
+            assert!(entry.enabled() && entry.other_copy_or_profile());
+            assert!(!entry.changed());
+            entry.set_enabled(!entry.enabled());
+            assert!(!entry.enabled() && !entry.other_copy_or_profile());
+            assert!(entry.changed());
+            entry.set_enabled(!entry.enabled());
+            assert!(entry.enabled() && !entry.other_copy_or_profile());
+            assert_eq!(entry.selected.as_ref(), Some(&current));
+            assert!(entry.changed());
+            assert_eq!(entry.original, Some(other));
+        }
+    }
+
+    #[test]
+    fn toggling_twice_restores_current_or_disabled_registration() {
+        let current = OsString::from("Harbor.exe");
+        for original in [None, Some(current.clone())] {
+            let mut entry = Startup::new(original, current.clone());
+            assert!(!entry.other_copy_or_profile());
+            entry.set_enabled(!entry.enabled());
+            assert!(entry.changed());
+            assert!(!entry.other_copy_or_profile());
+            entry.set_enabled(!entry.enabled());
+            assert!(!entry.changed());
+        }
+    }
 
     #[test]
     fn startup_quotes_both_paths_and_escapes_root() {
