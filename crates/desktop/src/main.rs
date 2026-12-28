@@ -77,7 +77,7 @@ fn main() {
         .with_menu(None)
         .with_icon(icon)
         .with_data_directory(home.path().join("webview"))
-        .with_disable_context_menu(false)
+        .with_disable_context_menu(true)
         .with_background_color(theme.background());
     let launcher = LaunchBuilder::desktop()
         .with_cfg(config)
@@ -130,9 +130,7 @@ fn app() -> Element {
     rsx! {
         style { {include_str!("theme.css")} }
         style { {include_str!("style.css")} }
-        div {
-            class: "layout",
-            "data-theme": theme().key(),
+        div { class: "layout", "data-theme": theme().key(),
             div { class: "layer", inert: if modal { "true" },
                 shell::Sidebar {}
                 main { class: "main",
@@ -156,7 +154,9 @@ fn app() -> Element {
             }
             div { class: "layer", inert: if confirm_quit { "true" },
                 match dialog {
-                    Dialog::None => rsx! { shell::Notices {} },
+                    Dialog::None => rsx! {
+                        shell::Notices {}
+                    },
                     Dialog::ChooseJob(jobs) => rsx! {
                         exchange::ChooseJob { jobs }
                     },
