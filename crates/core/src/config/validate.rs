@@ -54,10 +54,6 @@ impl Preferences {
             !self.update_channel.trim().is_empty(),
             "Enter an update channel"
         );
-        ensure!(
-            !self.check_updates || !self.update_manifest.is_empty(),
-            "Specify a manifest to check for updates"
-        );
         Ok(())
     }
 }

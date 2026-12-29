@@ -25,7 +25,12 @@ mod updates;
 pub use scheduler::{Scheduler, SchedulerStatus, WatchStatus};
 
 pub use storage::{RestorePolicy, Version, VersionRecord};
-pub use updates::{Release, check_update};
+pub use updates::{DEFAULT_UPDATE_URL, Release, check_cli_update, check_update};
+
+pub const HARBOR_VERSION: &str = match option_env!("HARBOR_RELEASE_VERSION") {
+    Some(version) => version,
+    None => env!("CARGO_PKG_VERSION"),
+};
 
 pub use config::{Config, Job, Options, Preferences};
 pub use control::Control;

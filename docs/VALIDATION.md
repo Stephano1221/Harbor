@@ -43,11 +43,11 @@ $env:HARBOR_TRIAL_FILES = '100000'
 cargo test --release --locked --offline -p harbor-core --test scale many_files_and_equal_length_renames -- --ignored --nocapture
 ```
 
-## Repeatable package check
+## Windows executable checks
 
-Run `pwsh -File .\scripts\package.ps1 -Offline` with the locked dependencies cached, or omit `-Offline` to allow Cargo to fetch dependencies. The script builds optimized binaries, generates the option reference and notices, creates the two archives and runs `scripts/test-package.ps1`. To check the generated artifacts again, run `pwsh -File .\scripts\test-package.ps1`.
+Build the desktop and CLI with `cargo build --release --workspace --locked`. In PowerShell 7.2 or later, run `pwsh -File .\scripts\test-binaries.ps1` to check the x64 executable headers, runtime imports, workspace versions and generated settings reference.
 
-The test checks the SHA-256 manifest, ZIP paths, extracted bytes, x64 executable headers, Visual C++ runtime imports, BLAKE3 of the binary ZIP, shortcut sources and source workspace metadata. It checks that the desktop, CLI and all four source crates agree on the version. It runs the extracted CLI in a new private test folder under `target\qa`. A preview, initial transfer, no-op transfer, update, live verification, destination audit, archive restore and expected failed audit exercise the package. The negative case must leave the deliberately changed file alone and be discoverable in filtered history. A second profile also tests that recovery from an unrecorded archive needs an explicit choice. The sample is left under `target\qa` for inspection.
+The script runs the CLI in a new profile under `target\qa`. It checks preview, initial and incremental transfers, verification, audit, recovery, and history after a deliberately failed audit. It leaves the sample there for inspection.
 
 ## Validation still needed on the intended system
 

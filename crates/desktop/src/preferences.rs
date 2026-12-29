@@ -29,8 +29,8 @@ impl PreferenceForm {
         !self.incomplete.is_empty() || self.values != self.original
     }
 
-    fn can_save(&self) -> bool {
-        self.incomplete.is_empty() && self.values != self.original
+    fn can_save(&self, startup_changed: bool) -> bool {
+        self.incomplete.is_empty() && (startup_changed || self.values != self.original)
     }
 
     fn incomplete_on(&self, tab: usize) -> bool {
@@ -103,8 +103,26 @@ fn PreferenceNumber<T: Copy + PartialEq + Display + FromStr + 'static>(
 pub fn PreferencesPage() -> Element {
     let ui = use_context::<Ui>();
     let mut form = use_signal(|| PreferenceForm::new(ui.model.peek().config.preferences.clone()));
+    #[cfg(windows)]
+    let load_startup =
+        move || harbor_platform::Startup::load(ui.data().path()).map_err(|e| format!("{e:#}"));
+    #[cfg(windows)]
+    let mut startup = use_signal(load_startup);
+    #[cfg(windows)]
+    let startup_changed = startup.read().as_ref().is_ok_and(|s| s.changed());
+    #[cfg(not(windows))]
+    let startup_changed = false;
     let mut save = ui.preference_save;
     let saving = *save.read() != PreferenceSave::Idle;
+    // A page reopened during a save may have read the previous Run entry.
+    #[cfg(windows)]
+    use_effect(move || {
+        if *save.read() == PreferenceSave::Idle
+            && !startup.peek().as_ref().is_ok_and(|s| s.changed())
+        {
+            startup.set(load_startup());
+        }
+    });
     // An untouched form follows a save that finished while this page was
     // being reopened. Never overwrite a draft with a background refresh.
     use_effect(move || {
@@ -122,6 +140,33 @@ pub fn PreferencesPage() -> Element {
     let snapshot = form.read();
     let p = &snapshot.values;
     let mail = &p.mail;
+    #[cfg(windows)]
+    let sign_in = match &*startup.read() {
+        Ok(entry) => rsx! {
+            Check {
+                label: "Launch Harbor when I sign in to Windows",
+                hint: {
+                    if entry.other_copy_or_profile() {
+                        "Another copy or profile of Harbor is launching at sign-in. Click once to turn it off or twice to use this copy and profile."
+                    } else {
+                        "Use this copy of Harbor and this profile for your Windows account."
+                    }
+                },
+                value: entry.enabled(),
+                mixed: entry.other_copy_or_profile(),
+                disabled: saving,
+                changed: move |v| {
+                    if let Ok(entry) = &mut *startup.write() {
+                        entry.set_enabled(v);
+                    }
+                    form.write().error = None;
+                },
+            }
+        },
+        Err(error) => rsx! { small { class: "red", "{error}" } },
+    };
+    #[cfg(not(windows))]
+    let sign_in: Element = rsx! {};
     let close_hint = match (snapshot.original.close_to_tray, p.close_to_tray) {
         (true, true) => "Closing hides Harbor. Reopen it from the notification area.",
         (false, false) => "Closing exits Harbor and stops its desktop scheduler.",
@@ -129,7 +174,7 @@ pub fn PreferencesPage() -> Element {
         (false, true) => "Click 'Save changes' to keep Harbor running when you close the window.",
     };
     let path = crate::paths::label(&ui.data().config_path());
-    let version = env!("CARGO_PKG_VERSION");
+    let version = harbor_core::HARBOR_VERSION;
     let mut message = use_signal(String::new);
     let mut release = use_signal(|| None::<harbor_core::Release>);
     let downloading = use_signal(|| false);
@@ -139,17 +184,19 @@ pub fn PreferencesPage() -> Element {
             div { class: "actions",
                 button {
                     class: "btn",
-                    disabled: saving || !snapshot.changed(),
+                    disabled: saving || !(snapshot.changed() || startup_changed),
                     onclick: move |_| {
+                        #[cfg(windows)]
+                        startup.set(load_startup());
                         form.set(PreferenceForm::new(ui.model.peek().config.preferences.clone()));
                     },
                     "Reset"
                 }
                 button {
                     class: "btn primary",
-                    disabled: saving || !snapshot.can_save(),
+                    disabled: saving || !snapshot.can_save(startup_changed),
                     onclick: move |_| {
-                        if *save.peek() != PreferenceSave::Idle || !form.peek().can_save() {
+                        if *save.peek() != PreferenceSave::Idle || !form.peek().can_save(startup_changed) {
                             return;
                         }
                         let home = ui.data();
@@ -157,15 +204,26 @@ pub fn PreferencesPage() -> Element {
                         let submitted = form.peek().values.clone();
                         let mut draft = submitted.clone();
                         draft.mail.recipients.retain(|r| !r.trim().is_empty());
+                        #[cfg(windows)]
+                        let registration = startup.peek().clone().ok();
                         save.set(PreferenceSave::Saving);
-                        // Save belongs to the desktop, even if the Preferences
-                        // component is unmounted while the write is in flight.
                         spawn_forever(async move {
-                            let result = blocking(move || home.save_preferences(before, draft)).await;
+                            let result = blocking(move || {
+                                let persist = || home.save_preferences(before, draft);
+                                #[cfg(windows)]
+                                if let Some(entry) = registration {
+                                    return entry.save_with(persist);
+                                }
+                                persist()
+                            }).await;
                             let close = *save.peek() == PreferenceSave::ClosePending;
                             save.set(PreferenceSave::Idle);
                             match result {
                                 Ok(saved) => {
+                                    #[cfg(windows)]
+                                    if startup_changed && let Ok(mut state) = startup.try_write() {
+                                        *state = load_startup();
+                                    }
                                     let keep_running = saved.close_to_tray;
                                     if let Ok(mut current) = form.try_write() {
                                         current.committed(&submitted, &saved);
@@ -227,6 +285,13 @@ pub fn PreferencesPage() -> Element {
                 match current {
                     0 => rsx! {
                         h3 { "Desktop" }
+                        {sign_in}
+                        Check {
+                            label: "Start Harbor in the tray",
+                            hint: "Start without a window or taskbar button. Click the tray icon to open Harbor.",
+                            value: p.start_in_tray,
+                            changed: move |v| form.write().edit().start_in_tray = v,
+                        }
                         Check {
                             label: "Keep Harbor running in the tray when the window closes",
                             value: p.close_to_tray,
@@ -266,7 +331,7 @@ pub fn PreferencesPage() -> Element {
                         }
                         div { class: "actions",
                             button { class: "btn", onclick: move |_| crate::exchange::export(ui, None),
-                                Icon { name: "restore", size: 16 }
+                                Icon { name: "export", size: 16 }
                                 "Export settings and jobs"
                             }
                             div { class: "spacer" }
@@ -341,13 +406,13 @@ pub fn PreferencesPage() -> Element {
                         div {
                             h3 { "Harbor Backup {version}" }
                             p { class: "subtitle",
-                                "Use a trusted update manifest from your deployment. Updates are never installed automatically."
+                                "Choose where to download updates from. Updates are never installed automatically."
                             }
                         }
                         TextField {
-                            label: "Manifest URL or local path",
+                            label: "Update URL or local manifest path",
                             value: p.update_manifest.clone(),
-                            placeholder: "https://example.com/harbor/releases.json",
+                            placeholder: harbor_core::DEFAULT_UPDATE_URL,
                             changed: move |v| form.write().edit().update_manifest = v,
                         }
                         TextField {
@@ -387,7 +452,7 @@ pub fn PreferencesPage() -> Element {
                         }
                         if let Some(r) = release() {
                             p { "{r.notes}" }
-                            if r.blake3.is_some() {
+                            if r.can_download() {
                                 p { class: "path-value", "{r.url}" }
                                 div { class: "actions",
                                     button {
@@ -420,21 +485,40 @@ fn download(
     mut message: Signal<String>,
 ) {
     spawn(async move {
-        let Some(folder) = rfd::AsyncFileDialog::new()
-            .set_title("Save update package")
-            .pick_folder()
-            .await
-        else {
-            return;
-        };
         downloading.set(true);
-        message.set("Downloading and checking package…".into());
-        match blocking(move || package.download(folder.path())).await {
-            Ok(path) => message.set(format!(
-                "Verified package saved to {}",
-                crate::paths::label(&path)
-            )),
-            Err(e) => message.set(e),
+        loop {
+            let mut picker = rfd::AsyncFileDialog::new().set_title("Save Harbor executable");
+            if let Some(dir) = dirs::download_dir().filter(|dir| dir.is_dir()) {
+                picker = picker.set_directory(dir);
+            }
+            let Some(folder) = picker.pick_folder().await else {
+                break;
+            };
+            message.set("Downloading and checking Harbor…".into());
+            let release = package.clone();
+            let result = tokio::task::spawn_blocking(move || release.download(folder.path())).await;
+            match result {
+                Ok(Ok(path)) => message.set(format!(
+                    "Verified executable saved to {}. Quit Harbor before copying the update into the installation folder.",
+                    crate::paths::label(&path)
+                )),
+                Ok(Err(error)) if error.downcast_ref::<std::io::Error>()
+                    .is_some_and(|e| e.kind() == std::io::ErrorKind::PermissionDenied) => {
+                    message.set(error.to_string());
+                    let response = rfd::AsyncMessageDialog::new()
+                        .set_level(rfd::MessageLevel::Warning)
+                        .set_title("Choose another download folder")
+                        .set_description(error.to_string())
+                        .set_buttons(rfd::MessageButtons::OkCancel)
+                        .show().await;
+                    if response == rfd::MessageDialogResult::Ok {
+                        continue;
+                    }
+                }
+                Ok(Err(error)) => message.set(format!("{error:#}")),
+                Err(error) => message.set(error.to_string()),
+            }
+            break;
         }
         downloading.set(false);
     });
@@ -447,26 +531,28 @@ mod tests {
     #[test]
     fn empty_or_overflowing_numbers_can_be_reset_but_cannot_be_saved() {
         let mut form = PreferenceForm::new(Preferences::default());
+        assert!(form.can_save(true), "a sign-in change alone can be saved");
         let jobs = (0, "Concurrent jobs");
         let port = (1, "Port");
         assert_eq!(form.number::<usize>(jobs, String::new()), None);
         assert!(form.changed());
-        assert!(!form.can_save());
+        assert!(!form.can_save(false));
+        assert!(!form.can_save(true));
         assert!(form.incomplete_on(0));
         assert!(!form.incomplete_on(1));
         assert_eq!(form.number::<u16>(port, "65536".into()), None);
         assert_eq!(form.number::<usize>(jobs, "2".into()), Some(2));
         assert!(!form.incomplete_on(0));
         assert!(form.incomplete_on(1));
-        assert!(!form.can_save());
+        assert!(!form.can_save(false));
         assert_eq!(form.number::<u16>(port, "587".into()), Some(587));
         assert!(!form.changed());
         form.error = Some("Rejected draft".into());
         form.edit().concurrent = 3;
         assert!(form.error.is_none());
-        assert!(form.can_save());
+        assert!(form.can_save(false));
         assert_eq!(form.number::<usize>(jobs, String::new()), None);
-        assert!(!form.can_save());
+        assert!(!form.can_save(false));
         let reset = PreferenceForm::new(form.original);
         assert!(!reset.changed());
         assert_eq!(reset.values.concurrent, 2);

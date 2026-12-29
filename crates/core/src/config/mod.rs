@@ -362,12 +362,14 @@ settings!(Preferences {
     tick_secs: u64 = 1,
     /// Global pause for scheduled work.
     paused: bool = false,
+    /// Start the desktop in the notification area without showing a window.
+    start_in_tray: bool = false,
     /// Minimize the desktop app to its tray icon on close.
     close_to_tray: bool = true,
     /// Poll the optional update manifest on desktop startup.
     check_updates: bool = false,
-    /// HTTPS manifest URL or absolute file path for private deployments.
-    update_manifest: String = String::new(),
+    /// GitHub latest release URL, HTTPS manifest URL or absolute manifest path.
+    update_manifest: String = crate::DEFAULT_UPDATE_URL.into(),
     /// Manifest channel key such as stable or beta.
     update_channel: String = "stable".into(),
     /// SMTP configuration for job reports.

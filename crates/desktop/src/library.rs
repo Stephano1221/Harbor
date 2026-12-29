@@ -125,13 +125,73 @@ fn route_parts(path: &str) -> (&str, &str) {
     path.split_at(split)
 }
 
-fn route_label(path: &str) -> Element {
+#[derive(Clone, Copy)]
+enum Folder {
+    Source,
+    Destination,
+}
+
+impl Folder {
+    fn resolve(self, job: &Job) -> anyhow::Result<std::path::PathBuf> {
+        let (pattern, device) = match self {
+            Self::Source => (&job.source, &job.options.source_device),
+            Self::Destination => (&job.destination, &job.options.destination_device),
+        };
+        let path = harbor_core::paths::endpoint(pattern, device, job, chrono::Local::now())?;
+        anyhow::ensure!(path.is_dir(), "Folder unavailable: {}", path.display());
+        Ok(explorer_path(&path))
+    }
+}
+
+fn explorer_path(path: &std::path::Path) -> std::path::PathBuf {
+    // Quoting a path with spaces doubles trailing backslashes on the command
+    // line. Explorer can misread them. Rebuild the path to preserve drive roots.
+    path.components().collect()
+}
+
+fn folder_button(ui: Ui, job: &Job, folder: Folder, compact: bool) -> Element {
+    let (label, path, icon, style) = match folder {
+        Folder::Source => ("Source", &job.source, "folder", "soft-icon"),
+        Folder::Destination => ("Destination", &job.destination, "drive", "soft-icon blue"),
+    };
     let (prefix, tail) = route_parts(path);
+    let saved = job.clone();
     rsx! {
-        span { class: "route-path", title: "{path}",
-            span { class: "truncate", "{prefix}" }
-            if !tail.is_empty() {
-                span { class: "truncate route-tail", "{tail}" }
+        button {
+            class: if compact { "route-path" } else { "route-point" },
+            title: "Open in File Explorer: {path}",
+            "aria-label": "Open {label} in File Explorer: {path}",
+            onclick: move |_| {
+                let job = saved.clone();
+                spawn(async move {
+                    let result = crate::state::blocking(move || {
+                            let directory = folder.resolve(&job)?;
+                            std::process::Command::new("explorer.exe").arg(directory).spawn()?;
+                            Ok(())
+                        })
+                        .await;
+                    if let Err(error) = result {
+                        ui.notify(
+                            format!("Could not open {label} in File Explorer: {error}"),
+                            true,
+                            None,
+                        );
+                    }
+                });
+            },
+            if compact {
+                span { class: "truncate", "{prefix}" }
+                if !tail.is_empty() {
+                    span { class: "truncate route-tail", "{tail}" }
+                }
+            } else {
+                span { class: style,
+                    Icon { name: icon, size: 22 }
+                }
+                span {
+                    small { "{label}" }
+                    span { class: "route-value", "{path}" }
+                }
             }
         }
     }
@@ -198,14 +258,10 @@ fn JobRow(job: Job) -> Element {
                     }
                 }
             }
-            button {
-                class: "route-row",
-                title: "View folders and details",
-                "aria-label": "{job.source} to {job.destination}",
-                onclick: move |_| ui.go(Page::Detail(id)),
-                {route_label(&job.source)}
+            div { class: "route-row",
+                {folder_button(ui, &job, Folder::Source, true)}
                 Icon { name: "arrow", size: 16 }
-                {route_label(&job.destination)}
+                {folder_button(ui, &job, Folder::Destination, true)}
             }
             if let Some(a) = active {
                 ProgressBar { active: a.clone() }
@@ -351,7 +407,7 @@ pub fn Detail(id: Uuid) -> Element {
                     title: "Export job",
                     "aria-label": "Export job",
                     onclick: move |_| crate::exchange::export(ui, Some(id)),
-                    Icon { name: "restore", size: 17 }
+                    Icon { name: "export", size: 17 }
                 }
                 button {
                     class: "icon-btn bordered red",
@@ -383,25 +439,9 @@ pub fn Detail(id: Uuid) -> Element {
         div { class: "scroller detail-content",
             section { class: "route-card",
                 div { class: "route-main",
-                    div { class: "route-point",
-                        div { class: "soft-icon",
-                            Icon { name: "folder", size: 22 }
-                        }
-                        div {
-                            small { "Source" }
-                            p { title: "{j.source}", "{j.source}" }
-                        }
-                    }
+                    {folder_button(ui, &j, Folder::Source, false)}
                     Icon { name: "arrow", size: 20 }
-                    div { class: "route-point",
-                        div { class: "soft-icon blue",
-                            Icon { name: "drive", size: 22 }
-                        }
-                        div {
-                            small { "Destination" }
-                            p { title: "{j.destination}", "{j.destination}" }
-                        }
-                    }
+                    {folder_button(ui, &j, Folder::Destination, false)}
                 }
                 div { class: "route-bottom",
                     span { title: "{sched}",
@@ -490,7 +530,7 @@ pub fn Detail(id: Uuid) -> Element {
                 }
             }
             div { class: "tabs",
-                for (key, label) in [
+                for (key , label) in [
                     (Tab::Runs, "Run history"),
                     (Tab::Plan, "Latest plan"),
                     (Tab::Versions, "Versions"),
@@ -521,6 +561,42 @@ pub fn Detail(id: Uuid) -> Element {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[cfg(windows)]
+    #[test]
+    fn explorer_paths_drop_trailing_separators_but_keep_roots() {
+        for (input, expected) in [
+            (
+                r"C:\Users\TestUser\Saved Games\\",
+                r"C:\Users\TestUser\Saved Games",
+            ),
+            (
+                r"C:\Users\TestUser\Saved Games\",
+                r"C:\Users\TestUser\Saved Games",
+            ),
+            (r"C:\Users\TestUser\Desktop", r"C:\Users\TestUser\Desktop"),
+            (r"C:\", r"C:\"),
+            (r"\\server\share\My Games\\", r"\\server\share\My Games"),
+        ] {
+            assert_eq!(explorer_path(input.as_ref()).as_os_str(), expected);
+        }
+    }
+
+    #[test]
+    fn folder_click_resolves_only_the_selected_directory() {
+        let root = tempfile::tempdir().unwrap();
+        let destination = root.path().join("My backup");
+        let job = Job {
+            name: "My backup".into(),
+            source: root.path().display().to_string(),
+            destination: root.path().join("${job}").display().to_string(),
+            ..Default::default()
+        };
+        assert_eq!(Folder::Source.resolve(&job).unwrap(), root.path());
+        assert!(Folder::Destination.resolve(&job).is_err());
+        std::fs::create_dir(&destination).unwrap();
+        assert_eq!(Folder::Destination.resolve(&job).unwrap(), destination);
+    }
 
     #[test]
     fn route_keeps_the_distinguishing_folders_and_original_spelling() {

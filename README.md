@@ -2,13 +2,17 @@
 
 A Windows desktop app for automatic, one-way folder backups. Harbor keeps the current copy as ordinary files. You can open those files in Explorer without Harbor. Prior versions live in a separate folder on the destination.
 
-**Start here** — Download and open **Harbor.exe**. The app starts with no jobs in a fresh profile. The separate **harborctl.exe** runs the same engine from PowerShell and can host the scheduler.
+![Backups Page](images/backups_dark_theme.png)
+
+**Start here** — Download the standalone **Harbor** Windows executable from [GitHub Releases](https://github.com/Stephano1221/Harbor/releases/latest), rename it to **Harbor.exe** and open it. The app starts with no jobs in a fresh profile. The separate **harborctl.exe** runs the same engine from PowerShell and can host the scheduler.
 
 **Appearance** — Harbor opens in **Dark** by default. Select **Light** or **Dark** near the bottom of the sidebar at any time. Harbor remembers the choice for this profile.
 
-**Upgrading from an earlier version** — Let active jobs finish, then use **Preferences → Quit Harbor** before replacing the application. Left-click a sailboat in the Windows notification area to reopen a hidden window. Download and open the latest version. Keep your existing profile, including any portable `HarborData` directory. Launch the new **Harbor.exe** and check that the version matches the newly downloaded one in **Preferences → Updates**.
+**Upgrading from an earlier version** — Let active jobs finish, then use **Preferences → Quit Harbor** before replacing the application. Left-click a sailboat in the Windows notification area to reopen a hidden window. Follow the [update instructions](docs/WINDOWS.md#updates) to replace the executable. Keep your existing profile, including any portable `HarborData` directory. Launch the new **Harbor.exe** and check that the version matches the newly downloaded one in **Preferences → Updates**.
 
 ## Try a backup
+
+![New Backup Page](images/new_backup_dark_theme.png)
 
 1. Put a few test files in a new folder. Choose a separate, empty destination, ideally on another disk.
 2. Click **New backup** or press **Ctrl+N**, enter a name, then select both folders. Open **Schedule** and choose **Manual** for the first trial. The desktop default, **On change**, can start copying shortly after you save.
@@ -16,7 +20,11 @@ A Windows desktop app for automatic, one-way folder backups. Harbor keeps the cu
 4. Choose **Save backup**, then **Run now**. Open **Run history** to see the result. Click **Verify** to compare against the live source. **Check copy** reads the destination against the last backup’s recorded hashes and can work while the source is offline.
 5. Change a source file, back up again, then open **Versions**. Restore the old file into another empty folder and check it. Once satisfied, edit the schedule.
 
+![Backup Job](images/backup_job_dark_theme.png)
+
 Harbor opens one desktop per Windows session. Launching **Harbor.exe** again brings the same window forward, including when hidden or minimized. It keeps the current profile and any unsaved draft.
+
+**Preferences → General → Desktop** has two independent launch options, both off by default. **Launch Harbor when I sign in to Windows** registers this executable and profile for your Windows account. **Start Harbor in the tray** hides the window and taskbar button on launch, including manual launches. Enable both to start quietly at sign-in. Click **Save changes** to apply your choices. Click the tray icon or launch Harbor again to open the window.
 
 Closing the window normally leaves the scheduler running in the notification area. To exit when you close the window, open **Preferences → General → Desktop**, clear **Keep Harbor running in the tray when the window closes** and click **Save changes**. You can always exit with **Quit Harbor** in Preferences or the notification menu. Automatic jobs need a running desktop instance, `harborctl watch`, or the [optional service](docs/WINDOWS.md). This package makes no startup or service changes by itself.
 
@@ -29,7 +37,7 @@ Closing the window normally leaves the scheduler running in the notification are
 
 ## Requirements and limits
 
-Harbor supports **Windows 10 and 11 x64**. Linux builds may be provided but haven't been tested yet. The desktop uses the [Microsoft Edge WebView2 Runtime](https://learn.microsoft.com/en-us/microsoft-edge/webview2/concepts/distribution). The CLI does not need WebView2. The executables are unsigned. Use the accompanying SHA-256 checksums to identify the distributed files.
+Harbor supports **Windows 10 and 11 x64**. Linux builds may be provided but haven't been tested yet. The desktop uses the [Microsoft Edge WebView2 Runtime](https://learn.microsoft.com/en-us/microsoft-edge/webview2/concepts/distribution). The CLI does not need WebView2. The executables are unsigned.
 
 It does not target Windows Vista, 7, 8 or 8.1. [Feature coverage](docs/FEATURES.md) describes supported cases and important differences. [Validation](docs/VALIDATION.md) distinguishes exercised paths from integrations that still need testing on the intended hardware.
 

@@ -10,12 +10,14 @@ mod file;
 mod instance;
 mod network;
 mod power;
+mod startup;
 mod vss;
 pub use device::*;
 pub use file::*;
 pub use instance::*;
 pub use network::*;
 pub use power::*;
+pub use startup::*;
 pub use vss::*;
 
 fn wide(value: impl AsRef<OsStr>) -> Result<Vec<u16>> {

@@ -52,6 +52,12 @@ fn Device(mut job: Signal<Job>, source: bool) -> Element {
                     class: "btn align-field",
                     onclick: move |_| {
                         let j = job.peek().clone();
+                        let folder = if source { &j.source } else { &j.destination };
+                        if folder.trim().is_empty() {
+                            let role = if source { "source" } else { "destination" };
+                            message.set(format!("Select a {role} folder first."));
+                            return;
+                        }
                         spawn(async move {
                             let result = blocking(move || {
                                     let p = harbor_core::paths::expand(
