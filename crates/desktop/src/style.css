@@ -113,7 +113,7 @@ kbd {border:1px solid var(--stroke);border-radius:4px;background:var(--surface);
 .job-title:hover {color:var(--accent)}
 .job-title .soft-icon {width:36px;height:36px;border-radius:9px}
 .route-row {display:flex;max-width:100%;align-items:center;gap:13px;margin:15px 0 16px;color:var(--body);line-height:1.6}
-.route-row:hover {color:var(--accent)}
+.route-path:hover,.route-point:hover .route-value {color:var(--accent)}
 .route-path {display:flex;min-width:0}
 .route-tail {flex-shrink:0;max-width:calc(100% - 4ch)}
 .route-row svg,.route-main>svg {color:var(--muted)}
@@ -132,8 +132,9 @@ kbd {border:1px solid var(--stroke);border-radius:4px;background:var(--surface);
 .back {align-self:flex-start;margin:var(--pad)}
 .route-main {display:grid;grid-template-columns:minmax(0,1fr) 28px minmax(0,1fr);padding:23px;align-items:center;gap:18px}
 .route-point {display:flex;min-width:0;gap:12px;align-items:center}
-.route-point div {min-width:0}
-.route-point p {line-height:1.45;overflow-wrap:anywhere;user-select:text;font-weight:550}
+.route-point {text-align:left;white-space:normal}
+.route-point>span:last-child {min-width:0}
+.route-value {line-height:1.45;overflow-wrap:anywhere;font-weight:550}
 .route-bottom,.route-bottom>span {display:flex;align-items:center;gap:9px}
 .route-bottom {flex-wrap:wrap;padding:13px 20px;border-top:1px solid var(--line)}
 .route-bottom>span {font-size:13px;color:var(--body);margin-right:10px}
