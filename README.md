@@ -2,6 +2,8 @@
 
 A Windows desktop app for automatic, one-way folder backups. Harbor keeps the current copy as ordinary files. You can open those files in Explorer without Harbor. Prior versions live in a separate folder on the destination.
 
+![Backups Page](images/backups_dark_theme.png)
+
 **Start here** — Download and open **Harbor.exe**. The app starts with no jobs in a fresh profile. The separate **harborctl.exe** runs the same engine from PowerShell and can host the scheduler.
 
 **Appearance** — Harbor opens in **Dark** by default. Select **Light** or **Dark** near the bottom of the sidebar at any time. Harbor remembers the choice for this profile.
@@ -10,11 +12,15 @@ A Windows desktop app for automatic, one-way folder backups. Harbor keeps the cu
 
 ## Try a backup
 
+![New Backup Page](images/new_backup_dark_theme.png)
+
 1. Put a few test files in a new folder. Choose a separate, empty destination, ideally on another disk.
 2. Click **New backup** or press **Ctrl+N**, enter a name, then select both folders. Open **Schedule** and choose **Manual** for the first trial. The desktop default, **On change**, can start copying shortly after you save.
 3. Choose **Preview** and check the paths and actions. Preview reads the two folders and records a plan in the local profile. It leaves both trees unchanged.
 4. Choose **Save backup**, then **Run now**. Open **Run history** to see the result. Click **Verify** to compare against the live source. **Check copy** reads the destination against the last backup’s recorded hashes and can work while the source is offline.
 5. Change a source file, back up again, then open **Versions**. Restore the old file into another empty folder and check it. Once satisfied, edit the schedule.
+
+![Backup Job](images/backup_job_dark_theme.png)
 
 Harbor opens one desktop per Windows session. Launching **Harbor.exe** again brings the same window forward, including when hidden or minimized. It keeps the current profile and any unsaved draft.
 
@@ -31,7 +37,7 @@ Closing the window normally leaves the scheduler running in the notification are
 
 ## Requirements and limits
 
-Harbor supports **Windows 10 and 11 x64**. Linux builds may be provided but haven't been tested yet. The desktop uses the [Microsoft Edge WebView2 Runtime](https://learn.microsoft.com/en-us/microsoft-edge/webview2/concepts/distribution). The CLI does not need WebView2. The executables are unsigned. Use the accompanying SHA-256 checksums to identify the distributed files.
+Harbor supports **Windows 10 and 11 x64**. Linux builds may be provided but haven't been tested yet. The desktop uses the [Microsoft Edge WebView2 Runtime](https://learn.microsoft.com/en-us/microsoft-edge/webview2/concepts/distribution). The CLI does not need WebView2. The executables are unsigned.
 
 It does not target Windows Vista, 7, 8 or 8.1. [Feature coverage](docs/FEATURES.md) describes supported cases and important differences. [Validation](docs/VALIDATION.md) distinguishes exercised paths from integrations that still need testing on the intended hardware.
 
