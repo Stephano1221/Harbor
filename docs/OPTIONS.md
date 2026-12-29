@@ -1,6 +1,6 @@
 # Settings reference
 
-Harbor 0.1.0 has 137 per-job settings. This file comes from `harborctl options --markdown` and the engine’s defaults.
+Harbor v0.1.1 has 137 per-job settings. This file comes from `harborctl options --markdown` and the engine’s defaults.
 
 In the Advanced editor use section names such as `[scan]`. In an exported job use `[options.scan]`. In the main config use `[jobs.options.scan]` below the corresponding `[[jobs]]`. Global settings belong under `[preferences]` and `[preferences.mail]`. See the [guide](GUIDE.md) for examples and enum values.
 

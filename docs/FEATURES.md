@@ -15,7 +15,7 @@ The table identifies implementation boundaries, including hardware and service f
 
 ## Compatibility and deployment
 
-| Area | Harbor 0.1.0 |
+| Area | Harbor v0.1.1 |
 | --- | --- |
 | Windows desktop versions | Targets Windows 10 and 11 x64. Vista, 7, 8 and 8.1 are unsupported. The current Rust MSVC target and WebView2 determine this baseline. See the [Rust platform change](https://blog.rust-lang.org/2024/02/26/Windows-7/) and [WebView2 distribution guide](https://learn.microsoft.com/en-us/microsoft-edge/webview2/concepts/distribution). |
 | Desktop interface | Dioxus desktop with a tray icon, an overview, job details, activity, setup, preferences and an editor with an unsaved preview. Dark by default, with a per-profile Light and Dark switch. Ctrl+N opens a new job. Save and Reset reflect unsaved changes across tabs. One desktop per Windows session. A second launch restores the existing window. The saved close preference controls whether the window hides or exits. The notification menu can reopen the window, pause or resume scheduling and quit the desktop. |
