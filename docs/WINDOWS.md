@@ -80,22 +80,37 @@ Hooks receive `HARBOR_SOURCE`, `HARBOR_DESTINATION`, `HARBOR_JOB`, `HARBOR_ID` a
 
 Configure **Preferences → Email reports** with the SMTP hostname, port, sender, recipient list and a Generic Credential target if authentication is required. Choose STARTTLS, normally port 587, or implicit TLS, normally port 465. Save, then opt each job into reports under **Automation**. The policy defaults to `never`. Set `email_verify` to false to omit explicit checks. The report includes the run ID and labels planned operations separately from completed copies. Delivery errors appear in the log. Reports can contain job names, paths and error messages. Only send to approved recipients. Preview never sends email.
 
-## Updates for managed deployments
+## Updates
 
-No public update service or automatic installation is configured. To operate a private feed, set **Preferences → Updates** to a trusted HTTPS JSON manifest or an absolute, access-controlled local file. Enter the channel name. Automatic startup checks are opt-in. Each channel specifies one semantic version and one HTTPS URL.
+**Preferences → Updates → Check now** and `harborctl check-update` use [the latest published GitHub release](https://api.github.com/repos/Stephano1221/Harbor/releases/latest) by default. A blank URL also uses this default. The `stable` channel excludes drafts and prereleases. Startup checks are opt-in.
+
+GitHub releases provide standalone executables. The desktop selects Harbor and the CLI selects harborctl for the current platform. Tags and filenames can each include or omit the leading `v`. It checks the file format, size and GitHub SHA-256 digest before saving. If no matching download has a digest, Harbor shows the release page.
+
+Choose **Download and verify** or run `harborctl check-update --download-to 'C:\Downloads'` or a suitable folder.
+
+Before replacing files, let active work finish, quit Harbor, stop any Harbor service and back up your profile. Use File Explorer to copy the verified executable into the installation folder, keeping the existing filename (`Harbor.exe` or `harborctl.exe`) so shortcuts and services keep working. Harbor never runs downloaded updates.
+
+### Private update manifests
+
+Set **Preferences → Updates** to a trusted HTTPS JSON manifest or an absolute, access-controlled local file. Choose the channel name. Each channel requires a shared semantic version and two executable entries, `harbor` for the desktop and `harborctl` for the CLI. Use a separate manifest or channel for each target platform.
 
 ```json
 {
   "channels": {
     "stable": {
-      "version": "0.1.0",
-      "url": "https://updates.example.org/Harbor-0.1.0-windows-x64.zip",
-      "notes": "Example release"
+      "version": "1.2.3",
+      "notes": "Example release",
+      "harbor": {
+        "url": "https://updates.example.org/Harbor-1.2.3-windows-x64.exe",
+        "blake3": "<BLAKE3 digest of Harbor.exe>"
+      },
+      "harborctl": {
+        "url": "https://updates.example.org/harborctl-1.2.3-windows-x64.exe",
+        "blake3": "<BLAKE3 digest of harborctl.exe>"
+      }
     }
   }
 }
 ```
 
-This example is for notification only. To enable downloads, add `"blake3"` to the release object with the real 64-character digest from `.\harborctl.exe hash PACKAGE.zip`. Use `.\harborctl.exe check-update` to check. Use `.\harborctl.exe check-update --download-to 'D:\Downloads'` to fetch a newer ZIP into an existing folder. In the desktop, choose **Check now** and **Download and verify** for a release that includes a digest. Both interfaces check the ZIP signature bytes, size and hash before saving to a new name. Limits are 1 MiB per manifest and 256 MiB per package. A digest supplied by the feed cannot protect against a compromised feed. Independently establish trust in the publisher before extracting or running software.
-
-For an upgrade, stop active work, quit the app and stop any service, back up the profile, then extract the reviewed binaries to a trusted location. Keep the service path stable. Validate and test the updated version against sample folders before automatic use. Harbor does not execute downloaded updates, sign packages, operate a vendor update channel or promise future releases.
+Replace each placeholder with the 64-character digest from `.\harborctl.exe hash FILE` for that executable. Omit an entry’s `blake3` field for notification only. Both URLs must use HTTPS. The updater checks the executable header, size and digest before saving a new file. Limits are 1 MiB per manifest and 256 MiB per executable. Protect the manifest because anyone who can change it can also replace its digests.

@@ -37,7 +37,6 @@ jobs:
           - { os: windows-latest, label: windows-x64, extension: '.exe' }
     env:
       executable: ${{ matrix.executable.bin }}${{ matrix.platform.extension }}
-      executable_display_label_prefix: ${{ matrix.executable.label }}-${{ inputs.version }}
     steps:
       - name: Checkout Repository
         uses: actions/checkout@v4
@@ -63,39 +62,46 @@ jobs:
         run: rustup --version
         continue-on-error: true
 
+      - name: Set release version
+        shell: python
+        env:
+          VERSION: ${{ inputs.version }}
+        run: |
+          import os
+          import re
+          version = os.environ["VERSION"].removeprefix("v")
+          number = r"(?:0|[1-9][0-9]*)"
+          pre = rf"(?:{number}|[0-9]*[a-zA-Z-][0-9a-zA-Z-]*)"
+          build = r"[0-9a-zA-Z-]+"
+          pattern = rf"{number}\.{number}\.{number}(?:-{pre}(?:\.{pre})*)?(?:\+{build}(?:\.{build})*)?"
+          if not re.fullmatch(pattern, version):
+              raise ValueError("Expected a semantic version such as v1.2.3")
+          with open(os.environ["GITHUB_ENV"], "a") as env:
+              print(f"HARBOR_RELEASE_VERSION={version}", file=env)
+
       - name: Build
         run: cargo build --locked --release --verbose --package ${{ matrix.executable.package }} --bin ${{ matrix.executable.bin }}
 
-      - name: Download Third-Party Notices
-        uses: actions/download-artifact@v4
-        with:
-          name: third-party-notices
-
-      - name: Prepare Release Archive
+      - name: Prepare Standalone Executable
         shell: python
         env:
           PLATFORM: ${{ matrix.platform.label }}
+          LABEL: ${{ matrix.executable.label }}
         run: |
           import os
           from pathlib import Path
-          from zipfile import ZipFile, ZIP_DEFLATED
+          from shutil import copy2
 
           binary = Path("target/release") / os.environ["executable"]
-          name = f"{os.environ['executable_display_label_prefix']}-{os.environ['PLATFORM']}.zip"
-          if "/" in name or "\\" in name:
-              raise ValueError("Version must not contain path separators")
+          name = f"{os.environ['LABEL']}-{os.environ['HARBOR_RELEASE_VERSION']}-{os.environ['PLATFORM']}{binary.suffix}"
           Path("assets").mkdir(exist_ok=True)
-          with ZipFile(Path("assets") / name, "w", ZIP_DEFLATED) as archive:
-              archive.write(binary, binary.name)
-              archive.write("THIRD-PARTY-NOTICES.txt")
-              if Path("LICENSE.txt").is_file():
-                  archive.write("LICENSE.txt")
+          copy2(binary, Path("assets") / name)
 
       - name: Upload Artifact
         uses: actions/upload-artifact@v4
         with:
           name: ${{ matrix.executable.label }}-${{ matrix.platform.os }}
-          path: assets/*.zip
+          path: assets/*
           if-no-files-found: error
 
   release:
@@ -105,7 +111,7 @@ jobs:
       - name: Checkout Repository
         uses: actions/checkout@v4
 
-      - name: Download Artifacts
+      - name: Download Executables and Third-Party Notices
         uses: actions/download-artifact@v4
         with:
           path: assets

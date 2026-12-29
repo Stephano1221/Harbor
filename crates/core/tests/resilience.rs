@@ -282,9 +282,11 @@ fn manifest_channels_are_checked_without_executing_an_update() {
     let path = f.root.path().join("updates.json");
     fs::write(
         &path,
-        r#"{"channels":{"stable":{"version":"0.1.0","url":"https://example.com/stable"},
-        "beta":{"version":"0.9.0-beta.2","url":"https://example.com/beta"},
-        "unsafe":{"version":"99.9.9","url":"file:///unsafe"}}}"#,
+        serde_json::json!({"channels":{
+            "stable":{"version":"0.1.0","harbor":{"url":"https://example.com/stable"},"harborctl":{"url":"https://example.com/cli"}},
+            "beta":{"version":"0.9.0-beta.2","harbor":{"url":"https://example.com/beta"},"harborctl":{"url":"https://example.com/beta-cli"}},
+            "unsafe":{"version":"99.9.9","harbor":{"url":"file:///unsafe"},"harborctl":{"url":"https://example.com/cli"}}
+        }}).to_string(),
     )
     .unwrap();
     let mut pref = Preferences {
@@ -296,6 +298,14 @@ fn manifest_channels_are_checked_without_executing_an_update() {
     assert_eq!(
         check_update(&pref).unwrap().unwrap().version,
         "0.9.0-beta.2"
+    );
+    assert_eq!(
+        check_update(&pref).unwrap().unwrap().url,
+        "https://example.com/beta"
+    );
+    assert_eq!(
+        check_cli_update(&pref).unwrap().unwrap().url,
+        "https://example.com/beta-cli"
     );
     pref.update_channel = "unsafe".into();
     assert!(check_update(&pref).is_err());
