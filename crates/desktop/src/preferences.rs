@@ -174,7 +174,7 @@ pub fn PreferencesPage() -> Element {
         (false, true) => "Click 'Save changes' to keep Harbor running when you close the window.",
     };
     let path = crate::paths::label(&ui.data().config_path());
-    let version = env!("CARGO_PKG_VERSION");
+    let version = harbor_core::HARBOR_VERSION;
     let mut message = use_signal(String::new);
     let mut release = use_signal(|| None::<harbor_core::Release>);
     let downloading = use_signal(|| false);
@@ -406,13 +406,13 @@ pub fn PreferencesPage() -> Element {
                         div {
                             h3 { "Harbor Backup {version}" }
                             p { class: "subtitle",
-                                "Use a trusted update manifest from your deployment. Updates are never installed automatically."
+                                "Choose where to download updates from. Updates are never installed automatically."
                             }
                         }
                         TextField {
-                            label: "Manifest URL or local path",
+                            label: "Update URL or local manifest path",
                             value: p.update_manifest.clone(),
-                            placeholder: "https://example.com/harbor/releases.json",
+                            placeholder: harbor_core::DEFAULT_UPDATE_URL,
                             changed: move |v| form.write().edit().update_manifest = v,
                         }
                         TextField {
@@ -452,7 +452,7 @@ pub fn PreferencesPage() -> Element {
                         }
                         if let Some(r) = release() {
                             p { "{r.notes}" }
-                            if r.blake3.is_some() {
+                            if r.can_download() {
                                 p { class: "path-value", "{r.url}" }
                                 div { class: "actions",
                                     button {
@@ -485,21 +485,40 @@ fn download(
     mut message: Signal<String>,
 ) {
     spawn(async move {
-        let Some(folder) = rfd::AsyncFileDialog::new()
-            .set_title("Save update package")
-            .pick_folder()
-            .await
-        else {
-            return;
-        };
         downloading.set(true);
-        message.set("Downloading and checking package…".into());
-        match blocking(move || package.download(folder.path())).await {
-            Ok(path) => message.set(format!(
-                "Verified package saved to {}",
-                crate::paths::label(&path)
-            )),
-            Err(e) => message.set(e),
+        loop {
+            let mut picker = rfd::AsyncFileDialog::new().set_title("Save Harbor executable");
+            if let Some(dir) = dirs::download_dir().filter(|dir| dir.is_dir()) {
+                picker = picker.set_directory(dir);
+            }
+            let Some(folder) = picker.pick_folder().await else {
+                break;
+            };
+            message.set("Downloading and checking Harbor…".into());
+            let release = package.clone();
+            let result = tokio::task::spawn_blocking(move || release.download(folder.path())).await;
+            match result {
+                Ok(Ok(path)) => message.set(format!(
+                    "Verified executable saved to {}. Quit Harbor before copying the update into the installation folder.",
+                    crate::paths::label(&path)
+                )),
+                Ok(Err(error)) if error.downcast_ref::<std::io::Error>()
+                    .is_some_and(|e| e.kind() == std::io::ErrorKind::PermissionDenied) => {
+                    message.set(error.to_string());
+                    let response = rfd::AsyncMessageDialog::new()
+                        .set_level(rfd::MessageLevel::Warning)
+                        .set_title("Choose another download folder")
+                        .set_description(error.to_string())
+                        .set_buttons(rfd::MessageButtons::OkCancel)
+                        .show().await;
+                    if response == rfd::MessageDialogResult::Ok {
+                        continue;
+                    }
+                }
+                Ok(Err(error)) => message.set(format!("{error:#}")),
+                Err(error) => message.set(error.to_string()),
+            }
+            break;
         }
         downloading.set(false);
     });

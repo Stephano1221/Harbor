@@ -12,7 +12,7 @@ mod options;
 mod service;
 
 #[derive(Parser)]
-#[command(name = "harborctl", version, about = "Control Harbor Backup")]
+#[command(name = "harborctl", version = HARBOR_VERSION, about = "Control Harbor Backup")]
 struct Cli {
     /// State directory shared by the desktop, daemon and CLI.
     #[arg(long, env = "HARBOR_HOME", global = true)]
@@ -176,11 +176,11 @@ enum Command {
     },
     /// Local volume serial numbers for device tracking.
     Volumes,
-    /// Calculate the BLAKE3 digest of a canary or update archive.
+    /// Calculate the BLAKE3 digest of a canary or update executable.
     Hash {
         file: PathBuf,
     },
-    /// Check the update channel and optionally save the verified package.
+    /// Check the update channel and optionally save the verified executable.
     CheckUpdate {
         #[arg(long)]
         download_to: Option<PathBuf>,
@@ -534,12 +534,12 @@ fn execute(cli: Cli) -> Result<()> {
             output!(out, println!("Recovered {}", out.display()));
         }
         CheckUpdate { download_to } => {
-            let release = check_update(&cfg.preferences)?;
+            let release = check_cli_update(&cfg.preferences)?;
             if let (Some(folder), Some(r)) = (download_to, release.as_ref()) {
                 let path = r.download(folder)?;
                 output!(
                     path,
-                    println!("Verified package saved to {}", path.display())
+                    println!("Verified executable saved to {}", path.display())
                 );
                 return Ok(());
             }

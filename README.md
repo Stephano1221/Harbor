@@ -4,11 +4,11 @@ A Windows desktop app for automatic, one-way folder backups. Harbor keeps the cu
 
 ![Backups Page](images/backups_dark_theme.png)
 
-**Start here** — Download and open **Harbor.exe**. The app starts with no jobs in a fresh profile. The separate **harborctl.exe** runs the same engine from PowerShell and can host the scheduler.
+**Start here** — Download the standalone **Harbor** Windows executable from [GitHub Releases](https://github.com/Stephano1221/Harbor/releases/latest), rename it to **Harbor.exe** and open it. The app starts with no jobs in a fresh profile. The separate **harborctl.exe** runs the same engine from PowerShell and can host the scheduler.
 
 **Appearance** — Harbor opens in **Dark** by default. Select **Light** or **Dark** near the bottom of the sidebar at any time. Harbor remembers the choice for this profile.
 
-**Upgrading from an earlier version** — Let active jobs finish, then use **Preferences → Quit Harbor** before replacing the application. Left-click a sailboat in the Windows notification area to reopen a hidden window. Download and open the latest version. Keep your existing profile, including any portable `HarborData` directory. Launch the new **Harbor.exe** and check that the version matches the newly downloaded one in **Preferences → Updates**.
+**Upgrading from an earlier version** — Let active jobs finish, then use **Preferences → Quit Harbor** before replacing the application. Left-click a sailboat in the Windows notification area to reopen a hidden window. Follow the [update instructions](docs/WINDOWS.md#updates) to replace the executable. Keep your existing profile, including any portable `HarborData` directory. Launch the new **Harbor.exe** and check that the version matches the newly downloaded one in **Preferences → Updates**.
 
 ## Try a backup
 

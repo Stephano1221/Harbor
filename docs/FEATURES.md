@@ -80,6 +80,6 @@ The table identifies implementation boundaries, including hardware and service f
 | Dynamic paths | Date and time parts, job ID, job name, computer and environment substitutions. |
 | Sleep and shutdown | Worker execution state and shutdown-block requests on Windows. Forced shutdown always remains possible. |
 | Canaries and guardrails | Source and destination markers with optional hashes, suspicious pattern rejection, empty-source protection, free-space and operation limits, previously managed path checks and a fresh content check before protected permanent file deletion. |
-| Releases and channels | Optional startup and manual version checks against a trusted private feed with named channels, semantic versions and digest-verified ZIP retrieval from the desktop and CLI. No hosted update feed, automatic patch application, code signing or future maintenance entitlement. |
+| Releases and channels | Manual or optional startup checks for stable GitHub releases or private manifest channels. The desktop and CLI verify downloads before saving. Installation is manual. |
 
-Commercial terms, technical support commitments, upgrade entitlements and server licensing are outside this implementation. Review [the specific test boundaries](VALIDATION.md) before relying on any copy as your only recovery option.
+Review [the specific test boundaries](VALIDATION.md) before relying on any copy as your only recovery option.
