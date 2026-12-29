@@ -1,5 +1,5 @@
 name: Release
-run-name: Release ${{ inputs.version }}
+run-name: Release ${{ startsWith(inputs.version, 'v') && inputs.version || format('v{0}', inputs.version) }}
 
 on:
   workflow_dispatch:
@@ -23,8 +23,33 @@ jobs:
       contents: read
     uses: ./.github/workflows/third-party-notices.yml
 
+  version:
+    runs-on: ubuntu-latest
+    outputs:
+      number: ${{ steps.version.outputs.number }}
+      tag: ${{ steps.version.outputs.tag }}
+    steps:
+      - name: Set release version
+        id: version
+        shell: python
+        env:
+          VERSION: ${{ inputs.version }}
+        run: |
+          import os
+          import re
+          version = os.environ["VERSION"].removeprefix("v")
+          number = r"(?:0|[1-9][0-9]*)"
+          pre = rf"(?:{number}|[0-9]*[a-zA-Z-][0-9a-zA-Z-]*)"
+          build = r"[0-9a-zA-Z-]+"
+          pattern = rf"{number}\.{number}\.{number}(?:-{pre}(?:\.{pre})*)?(?:\+{build}(?:\.{build})*)?"
+          if not re.fullmatch(pattern, version):
+              raise ValueError("Expected a semantic version such as v1.2.3")
+          with open(os.environ["GITHUB_OUTPUT"], "a") as env:
+              print(f"number={version}", file=env)
+              print(f"tag=v{version}", file=env)
+
   build:
-    needs: notices
+    needs: [notices, version]
     runs-on: ${{ matrix.platform.os }}
     strategy:
       matrix:
@@ -36,6 +61,7 @@ jobs:
           - { os: ubuntu-24.04-arm, label: linux-arm64, extension: '' }
           - { os: windows-latest, label: windows-x64, extension: '.exe' }
     env:
+      HARBOR_RELEASE_VERSION: ${{ needs.version.outputs.number }}
       executable: ${{ matrix.executable.bin }}${{ matrix.platform.extension }}
     steps:
       - name: Checkout Repository
@@ -62,29 +88,13 @@ jobs:
         run: rustup --version
         continue-on-error: true
 
-      - name: Set release version
-        shell: python
-        env:
-          VERSION: ${{ inputs.version }}
-        run: |
-          import os
-          import re
-          version = os.environ["VERSION"].removeprefix("v")
-          number = r"(?:0|[1-9][0-9]*)"
-          pre = rf"(?:{number}|[0-9]*[a-zA-Z-][0-9a-zA-Z-]*)"
-          build = r"[0-9a-zA-Z-]+"
-          pattern = rf"{number}\.{number}\.{number}(?:-{pre}(?:\.{pre})*)?(?:\+{build}(?:\.{build})*)?"
-          if not re.fullmatch(pattern, version):
-              raise ValueError("Expected a semantic version such as v1.2.3")
-          with open(os.environ["GITHUB_ENV"], "a") as env:
-              print(f"HARBOR_RELEASE_VERSION={version}", file=env)
-
       - name: Build
         run: cargo build --locked --release --verbose --package ${{ matrix.executable.package }} --bin ${{ matrix.executable.bin }}
 
       - name: Prepare Standalone Executable
         shell: python
         env:
+          TAG: ${{ needs.version.outputs.tag }}
           PLATFORM: ${{ matrix.platform.label }}
           LABEL: ${{ matrix.executable.label }}
         run: |
@@ -93,7 +103,7 @@ jobs:
           from shutil import copy2
 
           binary = Path("target/release") / os.environ["executable"]
-          name = f"{os.environ['LABEL']}-{os.environ['HARBOR_RELEASE_VERSION']}-{os.environ['PLATFORM']}{binary.suffix}"
+          name = f"{os.environ['LABEL']}-{os.environ['TAG']}-{os.environ['PLATFORM']}{binary.suffix}"
           Path("assets").mkdir(exist_ok=True)
           copy2(binary, Path("assets") / name)
 
@@ -105,7 +115,7 @@ jobs:
           if-no-files-found: error
 
   release:
-    needs: build
+    needs: [build, version]
     runs-on: ubuntu-latest
     steps:
       - name: Checkout Repository
@@ -120,10 +130,10 @@ jobs:
       - name: Create Release
         env:
           GH_TOKEN: ${{ github.token }}
-          VERSION: ${{ inputs.version }}
+          VERSION: ${{ needs.version.outputs.tag }}
           PRERELEASE: ${{ inputs.is-pre-release }}
         run: |
-          options=(--draft --generate-notes --target "$GITHUB_REF_NAME")
+          options=(--title "$VERSION" --draft --generate-notes --target "$GITHUB_REF_NAME")
           if [[ "$PRERELEASE" == true ]]; then
             options+=(--prerelease --latest=false)
           fi

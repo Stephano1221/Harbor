@@ -72,8 +72,8 @@ impl GithubRelease {
             sha256: None,
             filename: String::new(),
         };
-        // The optional v in the executable name is independent of the tag.
-        for label in [version.to_owned(), format!("v{version}")] {
+        // Older releases may have unprefixed asset names.
+        for label in [format!("v{version}"), version.to_owned()] {
             let name = binary_name(binary, &label, platform);
             if let Some(asset) = self.assets.iter().find(|a| a.name == name)
                 && let Some(hash) = asset
@@ -86,7 +86,7 @@ impl GithubRelease {
                     "Invalid GitHub asset digest"
                 );
                 release.url = asset.browser_download_url.clone();
-                release.filename = name;
+                release.filename = binary_name(binary, &format!("v{version}"), platform);
                 release.sha256 = Some(hash.to_ascii_lowercase());
                 break;
             }
@@ -134,7 +134,7 @@ impl Channel {
         Version::parse(version)?;
         Ok(Release {
             version: version.to_owned(),
-            filename: binary_name(binary, version, platform),
+            filename: binary_name(binary, &format!("v{version}"), platform),
             url: file.url,
             notes: self.notes,
             blake3: file.blake3,
@@ -433,7 +433,7 @@ mod tests {
                 assert_eq!(std::fs::read_dir(dir.path()).unwrap().count(), 0);
                 assert_eq!(
                     release.save(data, dir.path()).unwrap(),
-                    dir.path().join(name)
+                    dir.path().join(name.replace("-1.2.3-", "-v1.2.3-"))
                 );
                 assert!(release.save(data, dir.path()).is_err());
             }
@@ -479,7 +479,7 @@ mod tests {
             assert!(release.save(&wrong[..], dir.path()).is_err());
             assert_eq!(
                 release.save(&data[..], dir.path()).unwrap(),
-                dir.path().join(format!("{binary}-1.2.3-windows-x64.exe"))
+                dir.path().join(format!("{binary}-v1.2.3-windows-x64.exe"))
             );
         }
         let mut invalid = manifest.clone();

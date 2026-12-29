@@ -84,7 +84,7 @@ Configure **Preferences → Email reports** with the SMTP hostname, port, sender
 
 **Preferences → Updates → Check now** and `harborctl check-update` use [the latest published GitHub release](https://api.github.com/repos/Stephano1221/Harbor/releases/latest) by default. A blank URL also uses this default. The `stable` channel excludes drafts and prereleases. Startup checks are opt-in.
 
-GitHub releases provide standalone executables. The desktop selects Harbor and the CLI selects harborctl for the current platform. Tags and filenames can each include or omit the leading `v`. It checks the file format, size and GitHub SHA-256 digest before saving. If no matching download has a digest, Harbor shows the release page.
+GitHub releases provide standalone executables. The desktop selects Harbor and the CLI selects harborctl for the current platform. Release tags and executable filenames use a leading `v`, as in `v1.2.3` and `Harbor-v1.2.3-windows-x64.exe`. Harbor also recognizes older releases without the prefix. It checks the file format, size and GitHub SHA-256 digest before saving. If no matching download has a digest, Harbor shows the release page.
 
 Choose **Download and verify** or run `harborctl check-update --download-to 'C:\Downloads'` or a suitable folder.
 
@@ -101,11 +101,11 @@ Set **Preferences → Updates** to a trusted HTTPS JSON manifest or an absolute,
       "version": "1.2.3",
       "notes": "Example release",
       "harbor": {
-        "url": "https://updates.example.org/Harbor-1.2.3-windows-x64.exe",
+        "url": "https://updates.example.org/Harbor-v1.2.3-windows-x64.exe",
         "blake3": "<BLAKE3 digest of Harbor.exe>"
       },
       "harborctl": {
-        "url": "https://updates.example.org/harborctl-1.2.3-windows-x64.exe",
+        "url": "https://updates.example.org/harborctl-v1.2.3-windows-x64.exe",
         "blake3": "<BLAKE3 digest of harborctl.exe>"
       }
     }
