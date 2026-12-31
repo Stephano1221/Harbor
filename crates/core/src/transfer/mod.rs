@@ -413,10 +413,14 @@ impl Engine<'_> {
                 }
             }
             Action::Delete => remove_leaf(&dst, self.run.job.options.safety.protect_readonly)?,
-            Action::RemoveDir => match fs::remove_dir(&dst) {
-                Err(e) if e.kind() == io::ErrorKind::DirectoryNotEmpty => return Ok(()),
-                other => other?,
-            },
+            Action::RemoveDir => {
+                match os::remove_empty_dir(&dst, self.run.job.options.safety.protect_readonly) {
+                    Err(e) if e.kind() == io::ErrorKind::DirectoryNotEmpty => return Ok(()),
+                    other => {
+                        other.with_context(|| format!("Remove empty folder {}", dst.display()))?
+                    }
+                }
+            }
             _ => bail!("Invalid cleanup operation"),
         }
         self.log_step(Phase::Cleanup, &w)

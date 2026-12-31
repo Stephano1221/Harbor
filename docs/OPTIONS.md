@@ -151,7 +151,7 @@ New jobs in the desktop editor start with `trigger = "realtime"`. The CLI templa
 | `reserve_mib` | `64` | Keep at least this many MiB free on the destination. |
 | `check_space` | `true` | Check the estimated free space before the copy phase. |
 | `require_destination` | `false` | Require the destination directory to already exist. |
-| `protect_readonly` | `true` | Refuse replacing or removing read-only files. |
+| `protect_readonly` | `true` | Refuse replacing or removing read-only files and keep read-only folders during empty-folder cleanup. |
 | `protect_modified` | `true` | Allow permanent deletion of tracked paths only with matching file or link evidence. |
 | `case_guard` | `true` | Verify that names are unique ignoring case. |
 | `blocked_patterns` | `[]` | Block a backup if a source file matches any of these suspicious globs. |

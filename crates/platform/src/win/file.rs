@@ -33,6 +33,34 @@ const PORTABLE_ATTRS: u32 = FILE_ATTRIBUTE_ARCHIVE
     | FILE_ATTRIBUTE_NOT_CONTENT_INDEXED
     | FILE_ATTRIBUTE_TEMPORARY;
 
+/// Ignore the read-only bit only for this deletion. A nonempty folder
+/// (including one containing excluded files) keeps all its attributes.
+pub fn remove_empty_dir(path: &Path, protect_readonly: bool) -> io::Result<()> {
+    match fs::remove_dir(path) {
+        Err(e) if !protect_readonly && e.kind() == io::ErrorKind::PermissionDenied => {
+            let dir = attr_handle(path, DELETE | FILE_READ_ATTRIBUTES)?;
+            let m = dir.metadata()?;
+            if !m.is_dir() || crate::is_redirect(&m) || !m.permissions().readonly() {
+                return Err(e);
+            }
+            let disposition = FILE_DISPOSITION_INFO_EX {
+                Flags: FILE_DISPOSITION_FLAG_DELETE
+                    | FILE_DISPOSITION_FLAG_IGNORE_READONLY_ATTRIBUTE,
+            };
+            // SAFETY: the handle remains open and the buffer matches FileDispositionInfoEx.
+            unsafe {
+                check(SetFileInformationByHandle(
+                    dir.as_raw_handle(),
+                    FileDispositionInfoEx,
+                    (&raw const disposition).cast(),
+                    size_of::<FILE_DISPOSITION_INFO_EX>() as u32,
+                ))
+            }
+        }
+        result => result,
+    }
+}
+
 pub fn attributes(m: &fs::Metadata) -> u32 {
     m.file_attributes()
 }
