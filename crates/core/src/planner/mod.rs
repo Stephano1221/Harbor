@@ -68,7 +68,10 @@ impl Planner<'_> {
         {
             return Ok(false);
         }
-        if d.kind == Kind::Folder && !p.remove_empty_dirs {
+        if d.kind == Kind::Folder
+            && (!p.remove_empty_dirs
+                || (self.run.job.options.safety.protect_readonly && d.attrs & 1 != 0))
+        {
             return Ok(false);
         }
         let src = checked(self.run.source, &d.path)?;

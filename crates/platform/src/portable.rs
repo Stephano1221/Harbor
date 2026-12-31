@@ -11,6 +11,10 @@ use std::{
     time::Duration,
 };
 
+pub fn remove_empty_dir(path: &Path, _protect_readonly: bool) -> io::Result<()> {
+    fs::remove_dir(path)
+}
+
 pub fn volume(p: &Path) -> Result<Volume> {
     let m = p
         .ancestors()

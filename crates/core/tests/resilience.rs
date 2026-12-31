@@ -6,6 +6,32 @@ use std::{
     time::{Duration, Instant},
 };
 
+#[cfg(windows)]
+#[test]
+fn cleanup_respects_readonly_and_never_removes_nonempty_folders() {
+    let mut f = Sandbox::new();
+    f.put("keep", b"source");
+    f.seed("occupied/keep.tmp", b"excluded");
+    let empty = f.destination.join("empty");
+    let occupied = f.destination.join("occupied");
+    fs::create_dir(&empty).unwrap();
+    for path in [&empty, &occupied] {
+        harbor_platform::set_attributes(path, 0x21).unwrap();
+    }
+    f.job.options.scan.exclude = vec!["**/*.tmp".into()];
+    f.job.options.plan.removal = Removal::Delete;
+    f.job.options.plan.remove_untracked = true;
+    f.job.options.plan.remove_empty_dirs = true;
+    f.job.options.safety.protect_readonly = true;
+    f.backup();
+    assert!(empty.is_dir());
+    f.job.options.safety.protect_readonly = false;
+    f.backup();
+    assert!(!empty.exists());
+    assert_eq!(f.get("occupied/keep.tmp"), b"excluded");
+    assert!(occupied.metadata().unwrap().permissions().readonly());
+}
+
 fn until(mut predicate: impl FnMut() -> bool) {
     let start = Instant::now();
     while !predicate() {
