@@ -4,6 +4,16 @@ use harbor_core::{Config, Job, Uuid};
 use std::fs;
 
 #[test]
+fn preserve_newer_belongs_to_safety() {
+    use harbor_core::config::Options;
+
+    assert!(Options::default().safety.preserve_newer);
+    let options: Options = toml::from_str("[safety]\npreserve_newer = false").unwrap();
+    assert!(!options.safety.preserve_newer);
+    assert!(toml::from_str::<Options>("[plan]\npreserve_newer = false").is_err());
+}
+
+#[test]
 fn exports_work_for_cli_migration_and_disabled_editor_drafts() {
     let f = Sandbox::new();
     let mut second = f.job.clone();

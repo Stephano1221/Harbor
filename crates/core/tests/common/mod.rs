@@ -31,7 +31,7 @@ impl Sandbox {
         job.options.execution.prevent_reboot = false;
         job.options.execution.prevent_sleep = false;
         job.options.scan.threads = 2;
-        job.options.plan.preserve_newer = false;
+        job.options.safety.preserve_newer = false;
         Self {
             root,
             home,

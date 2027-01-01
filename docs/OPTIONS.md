@@ -93,7 +93,6 @@ New jobs in the desktop editor start with `trigger = "realtime"`. The CLI templa
 | --- | --- | --- |
 | `comparison` | `"cached"` | metadata, cached or hash. Hash always reads both copies. |
 | `force` | `false` | Force rewriting files even when they compare equal. |
-| `preserve_newer` | `true` | Leave a destination file intact if it is newer than the source. |
 | `detect_moves` | `true` | Match removed files to new paths using a content hash. |
 | `move_min_bytes` | `1` | Minimum size in bytes for rename matching. |
 | `removal` | `"keep"` | What to do with vanished source files. keep, archive or delete. |
@@ -152,6 +151,7 @@ New jobs in the desktop editor start with `trigger = "realtime"`. The CLI templa
 | `check_space` | `true` | Check the estimated free space before the copy phase. |
 | `require_destination` | `false` | Require the destination directory to already exist. |
 | `protect_readonly` | `true` | Refuse replacing or removing read-only files and keep read-only folders during empty-folder cleanup. |
+| `preserve_newer` | `true` | Leave a destination file intact if it is newer than the source. |
 | `protect_modified` | `true` | Allow permanent deletion of tracked paths only with matching file or link evidence. |
 | `case_guard` | `true` | Verify that names are unique ignoring case. |
 | `blocked_patterns` | `[]` | Block a backup if a source file matches any of these suspicious globs. |

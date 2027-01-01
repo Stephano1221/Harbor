@@ -172,8 +172,6 @@ settings!(PlanOptions {
     comparison: Compare = Compare::Cached,
     /// Force rewriting files even when they compare equal.
     force: bool = false,
-    /// Leave a destination file intact if it is newer than the source.
-    preserve_newer: bool = true,
     /// Match removed files to new paths using a content hash.
     detect_moves: bool = true,
     /// Minimum size in bytes for rename matching.
@@ -276,6 +274,8 @@ settings!(Safety {
     require_destination: bool = false,
     /// Refuse replacing or removing read-only files.
     protect_readonly: bool = true,
+    /// Leave a destination file intact if it is newer than the source.
+    preserve_newer: bool = true,
     /// Allow permanent deletion of tracked paths only with matching file or link evidence.
     protect_modified: bool = true,
     /// Verify that names are unique ignoring case.

@@ -224,7 +224,7 @@ fn age_size_filter_and_hidden_globs() {
 #[test]
 fn preserve_newer_then_force_refresh() {
     let mut f = Sandbox::new();
-    f.job.options.plan.preserve_newer = true;
+    f.job.options.safety.preserve_newer = true;
     f.put("a", b"source");
     f.seed("a", b"other");
     File::options()
@@ -237,7 +237,7 @@ fn preserve_newer_then_force_refresh() {
     assert_eq!(r.stats.preserved, 1);
     assert_eq!(r.outcome, Outcome::Warning);
     assert_eq!(f.get("a"), b"other");
-    f.job.options.plan.preserve_newer = false;
+    f.job.options.safety.preserve_newer = false;
     f.backup();
     assert_eq!(f.get("a"), b"source");
     f.job.options.plan.force = true;

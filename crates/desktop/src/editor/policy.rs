@@ -201,11 +201,6 @@ pub(super) fn HistorySettings(mut job: Signal<Job>) -> Element {
                 }
             }
             Check {
-                label: "Preserve newer destination files",
-                value: p.preserve_newer,
-                changed: move |v| job.write().options.plan.preserve_newer = v,
-            }
-            Check {
                 label: "Save a version before replacing a file",
                 value: p.version_updates,
                 changed: move |v| {
@@ -276,6 +271,11 @@ pub(super) fn SafetySettings(mut job: Signal<Job>) -> Element {
                 label: "Protect read-only destination files",
                 value: s.protect_readonly,
                 changed: move |v| job.write().options.safety.protect_readonly = v,
+            }
+            Check {
+                label: "Preserve newer destination files",
+                value: s.preserve_newer,
+                changed: move |v| job.write().options.safety.preserve_newer = v,
             }
             Check {
                 label: "Require the destination folder to exist",

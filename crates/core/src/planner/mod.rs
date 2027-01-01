@@ -137,7 +137,7 @@ impl Planner<'_> {
             if p.refresh_metadata
                 && self.changed_metadata(s, d)
                 && !self.protected(d)
-                && !(p.preserve_newer && d.modified > s.modified && !self.same_time(s, d))
+                && !(o.safety.preserve_newer && d.modified > s.modified && !self.same_time(s, d))
             {
                 return (
                     Some(Action::Metadata),
@@ -149,7 +149,7 @@ impl Planner<'_> {
         if self.protected(d) {
             return (Some(Action::Preserve), "Protected file at destination");
         }
-        if p.preserve_newer && d.modified > s.modified && !self.same_time(s, d) {
+        if o.safety.preserve_newer && d.modified > s.modified && !self.same_time(s, d) {
             return (Some(Action::Preserve), "Newer at destination");
         }
         (
