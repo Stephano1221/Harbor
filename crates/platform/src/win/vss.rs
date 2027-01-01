@@ -109,6 +109,46 @@ fn mount_and_relative(source: &Path, root: &Path) -> Result<(String, PathBuf)> {
     Ok((drive, rel.to_path_buf()))
 }
 
+const SOURCE: &str = "Harbor couldn't find the drive for the shadow copy. Check that the drive is connected and select the source folder again.";
+const START: &str = "Harbor couldn't start the shadow copy helper. Try again. If this keeps happening, ask an administrator to check Windows PowerShell and Task Scheduler.";
+const CREATE: &str = "Windows couldn't create a shadow copy. Try again. If this keeps happening, ask an administrator to check the Volume Shadow Copy service.";
+const CLEANUP: &str = "Harbor couldn't confirm that Windows removed the temporary shadow copy. Ask an administrator to check for leftover shadow copies on the source drive.";
+
+// Only display known messages. Helper output can include Windows diagnostics.
+fn snapshot_message(reply: &str) -> &'static str {
+    match reply.trim() {
+        "Error Approval" => {
+            "Harbor needs administrator privileges to set up shadow copies. Run the job again and approve the Windows prompt."
+        }
+        "Error Setup" => {
+            "Harbor couldn't set up or start the shadow copy task. Check the Harbor task in Windows Task Scheduler."
+        }
+        "Error Verification" => {
+            "Harbor couldn't verify the shadow copy helper. Check the Harbor installation and its scheduled task."
+        }
+        "Error Disabled" => {
+            "The shadow copy helper is disabled. Enable the Harbor VSS task in Windows Task Scheduler."
+        }
+        "Error Busy" | "Error Provider 7" | "Error Provider 9" => {
+            "The drive or shadow copy helper is busy. Wait for other backups to finish, then try again."
+        }
+        "Error Provider 1" => {
+            "Windows denied access to shadow copies. Give the account running this job permission to create them."
+        }
+        "Error Provider 3" => SOURCE,
+        "Error Provider 4" | "Error Provider 5" => {
+            "Windows can't create shadow copies on this drive with these settings. Choose a supported local drive or set Volume Shadow Copy to Off for this job."
+        }
+        "Error Provider 6" => {
+            "There isn't enough space for a shadow copy. Free up disk space or increase the space reserved for shadow copies."
+        }
+        "Error Provider 8" => {
+            "This drive has reached its shadow copy limit. Review and remove unneeded shadow copies."
+        }
+        _ => CREATE,
+    }
+}
+
 pub struct Shadow {
     helper: Option<Child>,
     heartbeat: Option<mpsc::Sender<()>>,
@@ -117,12 +157,17 @@ pub struct Shadow {
 
 impl Shadow {
     pub fn create(source: &Path) -> Result<Self> {
-        let disk = volume(source)?;
-        ensure!(!disk.remote, "VSS requires a local volume");
-        let (mount, rel) = mount_and_relative(source, &disk.root)?;
+        let disk = volume(source).map_err(|_| anyhow::anyhow!(SOURCE))?;
+        ensure!(
+            !disk.remote,
+            "Windows can only create shadow copies on local drives. Choose a local source or set Volume Shadow Copy to Off for this job."
+        );
+        let (mount, rel) =
+            mount_and_relative(source, &disk.root).map_err(|_| anyhow::anyhow!(SOURCE))?;
+        let name = volume_name(&mount).map_err(|_| anyhow::anyhow!(SOURCE))?;
         let mut shadow = Self {
             heartbeat: None,
-            helper: Some(launch(&volume_name(&mount)?, LAUNCH, WORKER)?),
+            helper: Some(launch(&name, LAUNCH, WORKER).map_err(|_| anyhow::anyhow!(START))?),
             path: PathBuf::new(),
         };
         let reply = shadow.ready()?;
@@ -130,18 +175,18 @@ impl Shadow {
             .trim()
             .strip_prefix("OK ")
             .and_then(|s| s.split_once(' '))
-            .with_context(|| format!("VSS failed: {}", reply.trim()))?;
+            .context(CREATE)?;
         ensure!(
             id.len() == 38
                 && id.starts_with('{')
                 && id.ends_with('}')
                 && id[1..37].chars().all(|c| c.is_ascii_hexdigit() || c == '-'),
-            "Invalid shadow identifier"
+            CREATE
         );
         let number = device
             .strip_prefix(r"\\?\GLOBALROOT\Device\HarddiskVolumeShadowCopy")
-            .context("Unexpected VSS device")?;
-        ensure!(number.parse::<u64>().is_ok(), "Invalid VSS volume number");
+            .context(CREATE)?;
+        ensure!(number.parse::<u64>().is_ok(), CREATE);
         // The relay forwards heartbeats only after the native server confirms
         // a snapshot. Closing stdin releases the lease on exit or cancellation.
         let mut input = shadow.helper.as_mut().unwrap().stdin.take().unwrap();
@@ -156,19 +201,25 @@ impl Shadow {
                         break;
                     }
                 }
-            })?;
+            })
+            .map_err(|_| anyhow::anyhow!(START))?;
         shadow.heartbeat = Some(stop);
         shadow.path = PathBuf::from(format!("{device}\\")).join(rel);
-        ensure!(shadow.path.is_dir(), "Shadow source is inaccessible");
+        ensure!(
+            shadow.path.is_dir(),
+            "Harbor couldn't read the source folder in the shadow copy. Check that the account running the job can open the folder, then try again."
+        );
         Ok(shadow)
     }
 
     fn ready(&mut self) -> Result<String> {
         let mut line = String::new();
         let stdout = self.helper.as_mut().unwrap().stdout.as_mut().unwrap();
-        if BufReader::new(stdout).read_line(&mut line)? == 0 {
-            self.release()?;
-            anyhow::bail!("VSS helper returned no snapshot");
+        if BufReader::new(stdout).read_line(&mut line).unwrap_or(0) == 0 {
+            anyhow::bail!(START);
+        }
+        if !line.starts_with("OK ") {
+            anyhow::bail!(snapshot_message(&line));
         }
         Ok(line)
     }
@@ -176,12 +227,12 @@ impl Shadow {
     pub fn release(&mut self) -> Result<()> {
         if let Some(child) = self.helper.take() {
             self.heartbeat.take();
-            let out = child.wait_with_output()?;
+            let out = child
+                .wait_with_output()
+                .map_err(|_| anyhow::anyhow!(CLEANUP))?;
             ensure!(
                 out.status.success() && String::from_utf8_lossy(&out.stdout).trim() == "Released",
-                "VSS failed: {}{}",
-                String::from_utf8_lossy(&out.stdout).trim(),
-                String::from_utf8_lossy(&out.stderr).trim()
+                CLEANUP
             );
         }
         Ok(())
@@ -307,6 +358,7 @@ if ($task.Triggers.Count -ne 0) { throw 'Unexpected trigger' }
 function Assert-Protected($item) {{ if (!$item.Exists) {{ throw 'Missing item' }} }}
 $action.Path = [IO.Path]::Combine($root, 'HarborVss.exe')
 $exists = [IO.File]::Exists{files}
+function Stop-HarborSnapshot($reason) {{ throw $reason }}
 function Test-HarborHelper{test}
 $registration = [PSCustomObject]@{{ Definition = $task }}
 if (!(Test-HarborHelper $registration)) {{ throw 'Helper rejected' }}
@@ -315,7 +367,7 @@ try {{
     [void](Test-HarborHelper $registration)
     throw 'Unexpected task action accepted'
 }} catch {{
-    if ($_.Exception.Message -ne 'Unexpected Harbor VSS task action') {{ throw }}
+    if ($_.Exception.Message -ne 'Verification') {{ throw }}
     exit 0
 }}
 "#
@@ -417,10 +469,50 @@ function Start-Process($FilePath, $ArgumentList) {
         };
         let error = shadow.ready().unwrap_err().to_string();
         assert!(
-            error.contains("administrator approval") && error.contains("Declined"),
+            error.contains("administrator privileges")
+                && error.contains("approve the Windows prompt")
+                && !error.contains("Declined"),
             "{error}"
         );
-        assert!(shadow.helper.is_none());
+    }
+
+    #[test]
+    fn worker_errors_never_include_powershell_details() {
+        let launcher = LAUNCH.replace("if ($admin -or !$interactive)", "if ($true)");
+        for (mock, expected) in [
+            ("throw 'private details'", CREATE),
+            ("@{ ReturnValue = 6 }", snapshot_message("Error Provider 6")),
+        ] {
+            let worker = WORKER.replacen(
+                "try {",
+                &format!("function Invoke-CimMethod {{ {mock} }}\ntry {{"),
+                1,
+            );
+            let mut shadow = Shadow {
+                heartbeat: None,
+                helper: Some(launch("C:\\", &launcher, &worker).unwrap()),
+                path: PathBuf::new(),
+            };
+            assert_eq!(format!("{:#}", shadow.ready().unwrap_err()), expected);
+        }
+    }
+
+    #[test]
+    fn helper_errors_show_only_actionable_messages() {
+        for (reply, hint) in [
+            ("Error Provider 6\r\n", "Free up disk space"),
+            ("Error Provider 9", "Wait for other backups"),
+            ("Error Provider 1", "permission"),
+            ("Error Disabled", "enable"),
+            (
+                "Error Win32_ShadowCopy 0x80041014",
+                "check the Volume Shadow Copy service",
+            ),
+        ] {
+            let message = snapshot_message(reply);
+            assert!(message.contains(hint), "{message}");
+            assert!(!message.contains(reply.trim()));
+        }
     }
 
     #[test]

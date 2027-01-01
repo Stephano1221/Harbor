@@ -28,6 +28,17 @@ fn property(object: &IWbemClassObject, name: PCWSTR) -> Result<VARIANT> {
     Ok(value)
 }
 
+#[derive(Debug)]
+pub struct ProviderError(pub u32);
+
+impl std::fmt::Display for ProviderError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "Provider {}", self.0)
+    }
+}
+
+impl std::error::Error for ProviderError {}
+
 pub struct Snapshot {
     wmi: IWbemServices,
     path: Option<BSTR>,
@@ -82,7 +93,7 @@ impl Snapshot {
             )?;
             let result = result.context("Missing VSS result")?;
             let code = u32::try_from(&property(&result, w!("ReturnValue"))?)?;
-            ensure!(code == 0, "VSS provider error {code}");
+            ensure!(code == 0, ProviderError(code));
             let id = BSTR::try_from(&property(&result, w!("ShadowID"))?)?.to_string();
             ensure!(
                 id.len() == 38

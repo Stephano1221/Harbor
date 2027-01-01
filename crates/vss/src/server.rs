@@ -164,11 +164,11 @@ pub fn run() -> Result<()> {
     accept(&file)?;
     let result = serve(&mut file);
     if let Err(error) = &result {
-        let _ = writeln!(
-            file,
-            "Error {}",
-            format!("{error:#}").replace(['\r', '\n'], " ")
-        );
+        if let Some(code) = error.downcast_ref::<crate::provider::ProviderError>() {
+            let _ = writeln!(file, "Error {code}");
+        } else {
+            let _ = writeln!(file, "Error Snapshot");
+        }
     }
     // Allow delivery of the last reply without an unbounded FlushFileBuffers.
     let _ = receive(&mut file, &mut [0], 2);

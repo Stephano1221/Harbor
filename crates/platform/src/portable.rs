@@ -135,7 +135,7 @@ pub struct Shadow {
 }
 impl Shadow {
     pub fn create(_: &Path) -> Result<Self> {
-        bail!("VSS requires Windows")
+        bail!("Volume Shadow Copy (VSS) requires Windows. Set VSS to 'Off' for this job.")
     }
     pub fn release(&mut self) -> Result<()> {
         Ok(())

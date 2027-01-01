@@ -13,7 +13,7 @@ $author = try {
     $sid
 }
 $task.RegistrationInfo.Author = $author
-$task.RegistrationInfo.Description = 'Harbor on-demand VSS snapshot creation and cleanup for ' + $sid + '. If this task is disabled or stopped, Harbor will not be able to run backup jobs that require VSS'
+$task.RegistrationInfo.Description = 'Harbor on-demand VSS snapshot creation and cleanup for ' + $sid + '. If this task is disabled or stopped, Harbor will not be able to run backup jobs that require VSS unless Harbor is run as an administrator.'
 $task.Principal.UserId = 'SYSTEM'
 $task.Principal.LogonType = 5
 $task.Settings.DisallowStartIfOnBatteries = $false

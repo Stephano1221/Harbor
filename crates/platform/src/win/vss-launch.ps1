@@ -21,13 +21,19 @@ function Find-HarborTask {
     }
 }
 
+# These errors are translated to user-facing messages in crates/platform/src/win/vss.rs
+function Stop-HarborSnapshot($reason) {
+    [Console]::WriteLine("Error $reason")
+    exit 1
+}
+
 function Install-HarborTask {
     try {
         $child = Start-Process -FilePath $env:HARBOR_VSS_EXE -Verb RunAs -WindowStyle Hidden -Wait -PassThru -WorkingDirectory $PSHOME -ArgumentList "--install-vss-helper $sid"
     } catch {
-        throw "Could not obtain administrator approval for VSS. $($_.Exception.Message)"
+        Stop-HarborSnapshot 'Approval'
     }
-    if ($child.ExitCode -ne 0) { throw "Could not register the Harbor VSS task ($($child.ExitCode))." }
+    if ($child.ExitCode -ne 0) { Stop-HarborSnapshot 'Setup' }
 }
 
 function Test-HarborHelper($task) {
@@ -35,7 +41,7 @@ function Test-HarborHelper($task) {
     $actions = $task.Definition.Actions
     $expected = [IO.Path]::Combine([Environment]::GetFolderPath('ProgramFiles'), 'Harbor', 'HarborVss.exe')
     if ($actions.Count -ne 1 -or $actions.Item(1).Path -ne $expected -or $actions.Item(1).WorkingDirectory -ne [IO.Path]::GetDirectoryName($expected) -or $actions.Item(1).Arguments -ne $sid) {
-        throw 'Unexpected Harbor VSS task action'
+        Stop-HarborSnapshot 'Verification'
     }
     if (![IO.File]::Exists($expected)) { return $false }
     $sha = [Security.Cryptography.SHA256]::Create()
@@ -52,10 +58,13 @@ function Start-HarborSnapshot {
             if (!(Test-HarborHelper $task)) {
                 Install-HarborTask
                 $task = Find-HarborTask
-                if (!(Test-HarborHelper $task)) { throw 'Native Harbor VSS helper unavailable or failed integrity check' }
+                if (!(Test-HarborHelper $task)) { Stop-HarborSnapshot 'Verification' }
             }
-            if ($task.State -ne 3) { throw 'Harbor VSS helper is busy or disabled' }
+            if ($task.State -eq 1) { Stop-HarborSnapshot 'Disabled' }
+            if ($task.State -ne 3) { Stop-HarborSnapshot 'Busy' }
             [void]$task.Run($null)
+        } catch {
+            Stop-HarborSnapshot 'Setup'
         } finally { $gate.ReleaseMutex() }
     } finally { $gate.Dispose() }
 }
@@ -65,7 +74,7 @@ $pipe = [IO.Pipes.NamedPipeClientStream]::new('.', $name, [IO.Pipes.PipeAccessRi
 try {
     $pipe.Connect(30000)
     if ($pipe.GetAccessControl().GetOwner([Security.Principal.SecurityIdentifier]).Value -ne 'S-1-5-18') {
-        throw 'Untrusted VSS helper pipe'
+        Stop-HarborSnapshot 'Verification'
     }
     $bytes = ([guid]$env:HARBOR_VSS_VALUE.Substring(10,38)).ToByteArray()
     $pipe.Write($bytes, 0, 16)
@@ -77,7 +86,7 @@ try {
         while ([Console]::ReadLine() -eq '+') { $pipe.WriteByte(43) }
         $pipe.WriteByte(10)
         $done = $reader.ReadLine()
-        if ($done -ne 'Released') { throw "VSS cleanup failed. $done" }
+        if ($done -ne 'Released') { Stop-HarborSnapshot 'Cleanup' }
         [Console]::WriteLine($done)
     }
 } finally {
