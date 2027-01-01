@@ -201,17 +201,17 @@ pub(super) fn HistorySettings(mut job: Signal<Job>) -> Element {
                 }
             }
             Check {
+                label: "Preserve newer destination files",
+                value: p.preserve_newer,
+                changed: move |v| job.write().options.plan.preserve_newer = v,
+            }
+            Check {
                 label: "Save a version before replacing a file",
                 value: p.version_updates,
                 changed: move |v| {
                     edit_existing.set(false);
                     job.write().options.plan.version_updates = v;
                 },
-            }
-            Check {
-                label: "Preserve newer destination files",
-                value: p.preserve_newer,
-                changed: move |v| job.write().options.plan.preserve_newer = v,
             }
             if disabled {
                 ExistingVersionLimits { job, edit_existing }
