@@ -61,17 +61,16 @@ impl Planner<'_> {
     /// treated as evidence of a deletion. Directory removals only use rmdir.
     fn removable(&self, k: &str, d: &Item) -> Result<bool> {
         let p = &self.run.job.options.plan;
-        if p.removal == Removal::Keep
-            || self.protected(d)
-            || d.outside_limits
-            || (!p.remove_untracked && self.manifest.managed(k)?.is_none())
-        {
+        if p.removal == Removal::Keep || self.protected(d) || d.outside_limits {
             return Ok(false);
         }
-        if d.kind == Kind::Folder
-            && (!p.remove_empty_dirs
-                || (self.run.job.options.safety.protect_readonly && d.attrs & 1 != 0))
-        {
+        if d.kind == Kind::Folder {
+            if !p.remove_empty_dirs
+                || (self.run.job.options.safety.protect_readonly && d.attrs & 1 != 0)
+            {
+                return Ok(false);
+            }
+        } else if !p.remove_untracked && self.manifest.managed(k)?.is_none() {
             return Ok(false);
         }
         let src = checked(self.run.source, &d.path)?;

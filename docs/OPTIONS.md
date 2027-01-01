@@ -96,8 +96,8 @@ New jobs in the desktop editor start with `trigger = "realtime"`. The CLI templa
 | `detect_moves` | `true` | Match removed files to new paths using a content hash. |
 | `move_min_bytes` | `1` | Minimum size in bytes for rename matching. |
 | `removal` | `"keep"` | What to do with vanished source files. keep, archive or delete. |
-| `remove_untracked` | `false` | Include files never backed up by this job when removing extras. |
-| `remove_empty_dirs` | `false` | Remove empty destination directories as well as files. |
+| `remove_untracked` | `false` | Remove destination files absent from the source. |
+| `remove_empty_dirs` | `false` | Remove empty destination folders absent from the source.
 | `version_updates` | `true` | Keep a version of each replaced destination file. |
 | `versions_per_file` | `0` | Maximum versions per path. Zero disables count-based trimming. |
 | `version_days` | `0` | Expire versions after this many days. Zero keeps all ages. |

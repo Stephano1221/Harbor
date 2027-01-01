@@ -150,7 +150,11 @@ pub(crate) fn deletion_allowed(
         return Ok(true);
     }
     let Some(previous) = manifest.managed(&item.key(run.job))? else {
-        return Ok(o.plan.remove_untracked);
+        return Ok(if item.kind == Kind::Folder {
+            o.plan.remove_empty_dirs
+        } else {
+            o.plan.remove_untracked
+        });
     };
     if previous.kind != Some(item.kind as u8) {
         return Ok(false);
