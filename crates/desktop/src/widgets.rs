@@ -338,30 +338,36 @@ pub fn Pager(offset: Signal<usize>, total: usize, #[props(default = 50)] size: u
             div { class: "pager",
                 button {
                     class: "btn tiny",
+                    title: "First page",
+                    "aria-label": "First page",
                     disabled: current == 0,
                     onclick: move |_| offset.set(0),
-                    "First"
+                    Icon { name: "first", size: 16 }
                 }
                 button {
                     class: "btn tiny",
+                    title: "Previous page",
+                    "aria-label": "Previous page",
                     disabled: current == 0,
                     onclick: move |_| offset.set(current.saturating_sub(size)),
-                    Icon { name: "back", size: 14 }
-                    "Previous"
+                    Icon { name: "back", size: 16 }
                 }
                 span { "Page {current / size + 1} of {pages}" }
                 button {
                     class: "btn tiny",
+                    title: "Next page",
+                    "aria-label": "Next page",
                     disabled: current == last,
                     onclick: move |_| offset.set(current.saturating_add(size)),
-                    "Next"
-                    Icon { name: "next", size: 14 }
+                    Icon { name: "next", size: 16 }
                 }
                 button {
                     class: "btn tiny",
+                    title: "Last page",
+                    "aria-label": "Last page",
                     disabled: current == last,
                     onclick: move |_| offset.set(last),
-                    "Last"
+                    Icon { name: "last", size: 16 }
                 }
             }
         }
