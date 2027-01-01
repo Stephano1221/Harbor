@@ -503,7 +503,7 @@ function Start-Process($FilePath, $ArgumentList) {
             ("Error Provider 6\r\n", "Free up disk space"),
             ("Error Provider 9", "Wait for other backups"),
             ("Error Provider 1", "permission"),
-            ("Error Disabled", "enable"),
+            ("Error Disabled", "Enable"),
             (
                 "Error Win32_ShadowCopy 0x80041014",
                 "check the Volume Shadow Copy service",
