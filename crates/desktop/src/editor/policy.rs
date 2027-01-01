@@ -225,7 +225,7 @@ pub(super) fn HistorySettings(mut job: Signal<Job>) -> Element {
                     label: "Versions per file",
                     disabled,
                     value: p.versions_per_file as u64,
-                    hint: "Zero disables the count limit.",
+                    hint: "Zero disables the maximum version limit.",
                     changed: move |v: u64| {
                         job.write().options.plan.versions_per_file = v.min(u32::MAX.into()) as u32;
                     },
@@ -234,12 +234,13 @@ pub(super) fn HistorySettings(mut job: Signal<Job>) -> Element {
                     label: "Expire after (days)",
                     disabled,
                     value: p.version_days as u64,
-                    hint: "Zero disables expiration.",
+                    hint: "Expired files are deleted during the next run of this backup job. Zero disables expiration.",
                     changed: move |v: u64| job.write().options.plan.version_days = v.min(u32::MAX.into()) as u32,
                 }
             }
             Number {
                 label: "Always keep at least",
+                hint: "Zero disables the minimum version limit.",
                 disabled,
                 value: p.minimum_versions as u64,
                 changed: move |v: u64| {
