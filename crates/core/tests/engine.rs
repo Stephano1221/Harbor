@@ -15,6 +15,9 @@ fn progress_counts_noop_planning_independent_verification_and_cleanup() {
     s.job.options.plan.remove_empty_dirs = true;
     s.job.options.safety.max_delete_percent = 100;
     s.backup();
+    let (_, last, total) = s.home.latest_plan_with_total(s.job.id, 3, 3).unwrap();
+    assert_eq!(total, 4); // Two directories and two files.
+    assert_eq!(last.len(), 1);
     let progress = |job: &Job, mode| {
         let ctl = Control::default();
         let result = s.home.run(job, mode, ctl.clone()).unwrap();
@@ -118,6 +121,9 @@ fn archive_restore_no_clobber_and_retention() {
     }
     let versions = f.home.versions(&f.job, "Photos", 10, 0).unwrap();
     assert_eq!(versions.len(), 2);
+    let (last, total) = f.home.versions_with_total(&f.job, "Photos", 1, 1).unwrap();
+    assert_eq!(total, 2);
+    assert_eq!(last[0].key, versions[1].key);
     let restore = f.root.path().join("restored");
     fs::create_dir(&restore).unwrap();
     let path = f.home.restore(&f.job, &versions[0].key, &restore).unwrap();

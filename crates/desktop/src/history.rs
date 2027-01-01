@@ -24,12 +24,12 @@ pub fn Activity() -> Element {
 #[component]
 pub fn Runs(#[props(default)] job: Option<Uuid>) -> Element {
     let ui = use_context::<Ui>();
-    let mut offset = use_signal(|| 0u32);
+    let mut offset = use_signal(|| 0usize);
     let mut filter = use_signal(|| 0usize);
     let mut query = use_signal(String::new);
     let mut page = use_signal(Vec::<Report>::new);
     let mut selected_job = use_reactive((&job,), |(id,)| id);
-    let mut more = use_signal(|| false);
+    let mut total = use_signal(|| 0usize);
     let mut error = use_signal(String::new);
     let mut loading = use_signal(|| true);
     let mut version = use_signal(|| 0u64);
@@ -55,14 +55,18 @@ pub fn Runs(#[props(default)] job: Option<Uuid>) -> Element {
         };
         let home = ui.data();
         spawn(async move {
-            let result = blocking(move || home.filtered_history(job, kind, &key, 51, start)).await;
+            let result =
+                blocking(move || home.filtered_history_with_total(job, kind, &key, 50, start))
+                    .await;
             if ticket == *version.peek() {
                 loading.set(false);
                 match result {
-                    Ok(mut list) => {
+                    Ok((list, count)) => {
                         error.set(String::new());
-                        more.set(list.len() > 50);
-                        list.truncate(50);
+                        total.set(count);
+                        if start > 0 && start >= count {
+                            offset.set(0);
+                        }
                         page.set(list);
                     }
                     Err(e) => error.set(e),
@@ -154,7 +158,7 @@ pub fn Runs(#[props(default)] job: Option<Uuid>) -> Element {
                     }
                 }
             }
-            Pager { offset, more: more() }
+            Pager { offset, total: total() }
         }
     }
 }
@@ -162,11 +166,11 @@ pub fn Runs(#[props(default)] job: Option<Uuid>) -> Element {
 #[component]
 pub fn Plan(id: Uuid, busy: bool, #[props(default)] expected: Option<Uuid>) -> Element {
     let ui = use_context::<Ui>();
-    let mut offset = use_signal(|| 0u32);
+    let mut offset = use_signal(|| 0usize);
     let mut rows = use_signal(Vec::<Step>::new);
     let mut run = use_signal(|| None);
     let mut error = use_signal(String::new);
-    let mut more = use_signal(|| false);
+    let mut total = use_signal(|| 0usize);
     let mut selection = use_reactive((&id, &busy, &expected), |props| props);
     let mut version = use_signal(|| 0u64);
     // Short background runs can start and finish entirely between two
@@ -186,17 +190,19 @@ pub fn Plan(id: Uuid, busy: bool, #[props(default)] expected: Option<Uuid>) -> E
         let home = ui.data();
         let start = offset();
         spawn(async move {
-            let result = blocking(move || home.latest_plan(id, 51, start as u64)).await;
+            let result = blocking(move || home.latest_plan_with_total(id, 50, start as u64)).await;
             if *version.peek() != ticket {
                 return;
             }
             loaded.set(true);
             match result {
-                Ok((r, mut items)) => {
+                Ok((r, items, count)) => {
                     error.set(String::new());
                     run.set(r);
-                    more.set(items.len() > 50);
-                    items.truncate(50);
+                    total.set(count);
+                    if start > 0 && start >= count {
+                        offset.set(0);
+                    }
                     rows.set(items);
                 }
                 Err(e) => error.set(e),
@@ -253,7 +259,7 @@ pub fn Plan(id: Uuid, busy: bool, #[props(default)] expected: Option<Uuid>) -> E
                     }
                 }
             }
-            Pager { offset, more: more() }
+            Pager { offset, total: total() }
         }
     }
 }
@@ -261,11 +267,11 @@ pub fn Plan(id: Uuid, busy: bool, #[props(default)] expected: Option<Uuid>) -> E
 #[component]
 pub fn Versions(job: Job, busy: bool) -> Element {
     let ui = use_context::<Ui>();
-    let mut offset = use_signal(|| 0u32);
+    let mut offset = use_signal(|| 0usize);
     let mut query = use_signal(String::new);
     let mut rows = use_signal(Vec::<Version>::new);
     let mut error = use_signal(String::new);
-    let mut more = use_signal(|| false);
+    let mut total = use_signal(|| 0usize);
     let mut loading = use_signal(|| true);
     let restoring = use_signal(|| false);
     let mut version = use_signal(|| 0usize);
@@ -288,16 +294,18 @@ pub fn Versions(job: Job, busy: bool) -> Element {
             if *version.peek() != ticket {
                 return;
             }
-            let result = blocking(move || home.versions(&job, &key, 51, start as usize)).await;
+            let result = blocking(move || home.versions_with_total(&job, &key, 50, start)).await;
             if *version.peek() != ticket {
                 return;
             }
             loading.set(false);
             match result {
-                Ok(mut list) => {
+                Ok((list, count)) => {
                     error.set(String::new());
-                    more.set(list.len() > 50);
-                    list.truncate(50);
+                    total.set(count);
+                    if start > 0 && start >= count {
+                        offset.set(0);
+                    }
                     rows.set(list);
                 }
                 Err(e) => error.set(e),
@@ -375,7 +383,7 @@ pub fn Versions(job: Job, busy: bool) -> Element {
                     }
                 }
             }
-            Pager { offset, more: more() }
+            Pager { offset, total: total() }
         }
     }
 }
@@ -383,9 +391,9 @@ pub fn Versions(job: Job, busy: bool) -> Element {
 #[component]
 pub fn RunLog(report: Report) -> Element {
     let ui = use_context::<Ui>();
-    let mut offset = use_signal(|| 0u32);
+    let mut offset = use_signal(|| 0usize);
     let mut errors = use_signal(|| false);
-    let mut more = use_signal(|| false);
+    let mut total = use_signal(|| 0usize);
     let mut events = use_signal(Vec::<harbor_core::Event>::new);
     let id = report.id;
     let mut version = use_signal(|| 0u64);
@@ -401,7 +409,7 @@ pub fn RunLog(report: Report) -> Element {
             let result = blocking(move || {
                 Ok((
                     home.report(id)?,
-                    home.events(id, only.then_some(Level::Error), 101, start)?,
+                    home.events_with_total(id, only.then_some(Level::Error), 100, start)?,
                 ))
             })
             .await;
@@ -409,12 +417,14 @@ pub fn RunLog(report: Report) -> Element {
                 return;
             }
             match result {
-                Ok((r, mut items)) => {
+                Ok((r, (items, count))) => {
                     if let Some(r) = r {
                         latest.set(r);
                     }
-                    more.set(items.len() > 100);
-                    items.truncate(100);
+                    total.set(count);
+                    if start > 0 && start >= count {
+                        offset.set(0);
+                    }
                     events.set(items);
                 }
                 Err(e) => ui.notify(e, true, None),
@@ -502,7 +512,7 @@ pub fn RunLog(report: Report) -> Element {
                     }
                 }
                 footer { class: "dialog-foot",
-                    Pager { offset, more: more(), size: 100 }
+                    Pager { offset, total: total(), size: 100 }
                     div { class: "spacer" }
                     button { class: "btn", onclick: move |_| ui.close(), "Close" }
                 }

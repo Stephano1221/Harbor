@@ -20,6 +20,26 @@ fn history_filters_job_and_mode_before_paging_and_preserves_unicode() {
     f.home
         .run(&other, Mode::Preview, Default::default())
         .unwrap();
+    let (last, total) = f
+        .home
+        .filtered_history_with_total(Some(f.job.id), HistoryFilter::All, "", 3, 3)
+        .unwrap();
+    assert_eq!(total, 4);
+    assert_eq!(last, [backup.clone()]);
+    let (first, total) = f
+        .home
+        .filtered_history_with_total(None, HistoryFilter::Verifications, "éP", 1, 0)
+        .unwrap();
+    assert_eq!(total, 2);
+    assert_eq!(first, [issue.clone()]);
+    let errors = Some(harbor_core::Level::Error);
+    let expected = f.home.events(issue.id, errors, 100, 0).unwrap();
+    let (events, total) = f
+        .home
+        .events_with_total(issue.id, errors, 1, expected.len())
+        .unwrap();
+    assert_eq!(total, expected.len());
+    assert!(events.is_empty());
     let page = |filter, name, skip| {
         f.home
             .filtered_history(None, filter, name, 1, skip)
