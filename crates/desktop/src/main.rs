@@ -35,6 +35,11 @@ fn startup_error(error: anyhow::Error) {
 }
 
 fn main() {
+    // The elevated setup process must not activate the existing desktop.
+    #[cfg(windows)]
+    if let Some(status) = harbor_platform::vss_setup_status() {
+        std::process::exit(status);
+    }
     // Claim the login session before touching any profile, scheduler, tray
     // icon or WebView. A second shortcut just reopens the current desktop.
     #[cfg(windows)]

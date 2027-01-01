@@ -203,6 +203,10 @@ fn example() -> Job {
 }
 
 fn main() {
+    #[cfg(windows)]
+    if let Some(status) = harbor_platform::vss_setup_status() {
+        std::process::exit(status);
+    }
     if let Err(e) = execute(Cli::parse()) {
         eprintln!("Harbor: {e:#}");
         std::process::exit(1);

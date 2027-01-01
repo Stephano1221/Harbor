@@ -83,7 +83,7 @@ pub(super) fn CopySettings(mut job: Signal<Job>) -> Element {
                 label: "Volume Shadow Copy",
                 items: Snapshot::ALL,
                 value: t.snapshot,
-                hint: "For open files on a local drive. Requires VSS access.",
+                hint: "For open files on a local drive. Requires administrator privileges on first use.",
                 changed: move |v| job.write().options.transfer.snapshot = v,
             }
             h3 { "Windows metadata" }

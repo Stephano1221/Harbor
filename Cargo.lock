@@ -2125,7 +2125,17 @@ name = "harbor-platform"
 version = "0.2.0"
 dependencies = [
  "anyhow",
+ "sha2",
  "tempfile",
+ "windows-sys 0.61.2",
+]
+
+[[package]]
+name = "harbor-vss"
+version = "0.2.0"
+dependencies = [
+ "anyhow",
+ "windows",
  "windows-sys 0.61.2",
 ]
 
@@ -2137,6 +2147,7 @@ dependencies = [
  "clap",
  "ctrlc",
  "harbor-core",
+ "harbor-platform",
  "serde_json",
  "tempfile",
  "toml 1.2.3+spec-1.1.0",
