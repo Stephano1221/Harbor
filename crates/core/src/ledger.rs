@@ -112,15 +112,46 @@ impl Home {
         limit: u32,
         offset: u32,
     ) -> Result<Vec<Event>> {
+        self.read_events(id, level, limit, offset as usize, None)
+    }
+
+    pub fn events_with_total(
+        &self,
+        id: Uuid,
+        level: Option<Level>,
+        limit: u32,
+        offset: usize,
+    ) -> Result<(Vec<Event>, usize)> {
+        let mut total = 0;
+        let items = self.read_events(id, level, limit, offset, Some(&mut total))?;
+        Ok((items, total))
+    }
+
+    fn read_events(
+        &self,
+        id: Uuid,
+        level: Option<Level>,
+        limit: u32,
+        offset: usize,
+        total: Option<&mut usize>,
+    ) -> Result<Vec<Event>> {
+        let db = self.ledger()?;
+        let tx = db.unchecked_transaction()?;
+        let id = id.to_string();
+        let level = level.map(|l| format!("{l:?}"));
+        if let Some(count) = total {
+            *count = tx
+                .query_row(
+                    "SELECT count(*) FROM events WHERE run=?1 AND (?2 IS NULL OR level=?2)",
+                    params![id, level],
+                    |row| row.get::<_, i64>(0),
+                )?
+                .try_into()?;
+        }
         rows(
-            &*self.ledger()?,
+            &tx,
             "SELECT data FROM events WHERE run=?1 AND (?2 IS NULL OR level=?2) ORDER BY seq LIMIT ?3 OFFSET ?4",
-            params![
-                id.to_string(),
-                level.map(|l| format!("{l:?}")),
-                limit,
-                offset
-            ],
+            params![id, level, limit, i64::try_from(offset)?],
         )
     }
 

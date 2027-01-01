@@ -324,28 +324,61 @@ pub fn Empty(title: &'static str, text: &'static str, icon: &'static str) -> Ele
         }
     }
 }
+fn page_bounds(total: usize, size: usize) -> (usize, usize) {
+    let pages = total.div_ceil(size);
+    (pages, pages.saturating_sub(1) * size)
+}
+
 #[component]
-pub fn Pager(offset: Signal<u32>, more: bool, #[props(default = 50)] size: u32) -> Element {
-    let current = offset();
+pub fn Pager(offset: Signal<usize>, total: usize, #[props(default = 50)] size: usize) -> Element {
+    let (pages, last) = page_bounds(total, size);
+    let current = offset().min(last);
     rsx! {
-        if current != 0 || more {
+        if pages > 1 {
             div { class: "pager",
                 button {
                     class: "btn tiny",
+                    title: "First page",
+                    "aria-label": "First page",
                     disabled: current == 0,
-                    onclick: move |_| offset.set(current.saturating_sub(size)),
-                    Icon { name: "back", size: 14 }
-                    "Previous"
+                    onclick: move |_| offset.set(0),
+                    Icon { name: "first", size: 16 }
                 }
-                span { "Page {current / size + 1}" }
                 button {
                     class: "btn tiny",
-                    disabled: !more,
+                    title: "Previous page",
+                    "aria-label": "Previous page",
+                    disabled: current == 0,
+                    onclick: move |_| offset.set(current.saturating_sub(size)),
+                    Icon { name: "back", size: 16 }
+                }
+                span { "Page {current / size + 1} of {pages}" }
+                button {
+                    class: "btn tiny",
+                    title: "Next page",
+                    "aria-label": "Next page",
+                    disabled: current == last,
                     onclick: move |_| offset.set(current.saturating_add(size)),
-                    "Next"
-                    Icon { name: "next", size: 14 }
+                    Icon { name: "next", size: 16 }
+                }
+                button {
+                    class: "btn tiny",
+                    title: "Last page",
+                    "aria-label": "Last page",
+                    disabled: current == last,
+                    onclick: move |_| offset.set(last),
+                    Icon { name: "last", size: 16 }
                 }
             }
         }
     }
+}
+
+#[test]
+fn last_page_starts_at_the_final_nonempty_chunk() {
+    assert_eq!(page_bounds(0, 50), (0, 0));
+    assert_eq!(page_bounds(50, 50), (1, 0));
+    assert_eq!(page_bounds(51, 50), (2, 50));
+    assert_eq!(page_bounds(150, 50), (3, 100));
+    assert_eq!(page_bounds(201, 100), (3, 200));
 }

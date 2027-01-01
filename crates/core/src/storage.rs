@@ -287,18 +287,44 @@ impl Home {
         limit: usize,
         offset: usize,
     ) -> Result<Vec<Version>> {
+        self.read_versions(job, filter, limit, offset as usize, None)
+    }
+
+    pub fn versions_with_total(
+        &self,
+        job: &Job,
+        filter: &str,
+        limit: usize,
+        offset: usize,
+    ) -> Result<(Vec<Version>, usize)> {
+        let mut total = 0;
+        let items = self.read_versions(job, filter, limit, offset, Some(&mut total))?;
+        Ok((items, total))
+    }
+
+    fn read_versions(
+        &self,
+        job: &Job,
+        filter: &str,
+        limit: usize,
+        offset: usize,
+        mut total: Option<&mut usize>,
+    ) -> Result<Vec<Version>> {
         let mut versions = Vec::new();
         let filter = filter.to_lowercase();
         let mut skip = offset;
         visit(&archive_root(self, job)?, |v| {
             if v.path.to_lowercase().contains(&filter) {
+                if let Some(count) = &mut total {
+                    **count += 1;
+                }
                 if skip > 0 {
                     skip -= 1;
                 } else if versions.len() < limit {
                     versions.push(v);
                 }
             }
-            Ok(versions.len() < limit)
+            Ok(total.is_some() || versions.len() < limit)
         })?;
         let db = self.ledger()?;
         for v in &mut versions {

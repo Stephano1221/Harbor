@@ -119,9 +119,19 @@ impl Home {
         limit: u32,
         offset: u64,
     ) -> Result<(Option<Uuid>, Vec<Step>)> {
+        let (run, steps, _) = self.latest_plan_with_total(id, limit, offset)?;
+        Ok((run, steps))
+    }
+
+    pub fn latest_plan_with_total(
+        &self,
+        id: Uuid,
+        limit: u32,
+        offset: u64,
+    ) -> Result<(Option<Uuid>, Vec<Step>, usize)> {
         let p = self.index_path(id);
         if !p.try_exists()? {
-            return Ok((None, Vec::new()));
+            return Ok((None, Vec::new(), 0));
         }
         let db = Connection::open_with_flags(p, rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY)?;
         db.busy_timeout(std::time::Duration::from_secs(5))?;
@@ -137,7 +147,10 @@ impl Home {
             })?
             .map(|s| Ok(serde_json::from_str(&s?)?))
             .collect::<Result<Vec<Step>>>()?;
-        Ok((id, steps))
+        let total = tx
+            .query_row("SELECT count(*) FROM plan", [], |row| row.get::<_, i64>(0))?
+            .try_into()?;
+        Ok((id, steps, total))
     }
     pub fn plan_run(&self, id: Uuid) -> Result<Option<Uuid>> {
         Ok(self.latest_plan(id, 0, 0)?.0)
