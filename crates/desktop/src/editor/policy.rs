@@ -1,4 +1,7 @@
-use crate::widgets::*;
+use crate::{
+    state::{Ui, blocking},
+    widgets::*,
+};
 use dioxus::prelude::*;
 use harbor_core::{
     Job,
@@ -127,9 +130,39 @@ pub(super) fn CopySettings(mut job: Signal<Job>) -> Element {
 }
 
 #[component]
+fn ExistingVersionLimits(job: Signal<Job>, mut edit_existing: Signal<bool>) -> Element {
+    let ui = use_context::<Ui>();
+    let latest = use_memo(move || ui.model.read().latest.get(&job.read().id).map(|r| r.id));
+    let has_versions = use_resource(move || {
+        let _ = latest();
+        let home = ui.data();
+        let job = job.peek().clone();
+        async move {
+            blocking(move || home.versions(&job, "", 1, 0))
+                .await
+                .is_ok_and(|versions| !versions.is_empty())
+        }
+    });
+    rsx! {
+        if has_versions() == Some(true) {
+            button {
+                class: "btn",
+                r#type: "button",
+                onclick: move |_| edit_existing.set(true),
+                "Set limits for existing versions"
+            }
+        }
+    }
+}
+
+#[component]
 pub(super) fn HistorySettings(mut job: Signal<Job>) -> Element {
     let j = job.read();
     let p = &j.options.plan;
+    let mut edit_existing = use_signal(|| false);
+    let saves_versions = p.removal == Removal::Archive || p.version_updates;
+    let limits_active = p.versions_per_file != 0 || p.version_days != 0;
+    let disabled = !saves_versions && !limits_active && !edit_existing();
     rsx! {
         div { class: "form-stack",
             h3 { "Versions and removal" }
@@ -138,7 +171,10 @@ pub(super) fn HistorySettings(mut job: Signal<Job>) -> Element {
                 items: Removal::ALL,
                 value: p.removal,
                 hint: "Keep leaves the destination copy in place. Archive moves it to the Versions tab.",
-                changed: move |v| job.write().options.plan.removal = v,
+                changed: move |v| {
+                    edit_existing.set(false);
+                    job.write().options.plan.removal = v;
+                },
             }
             if p.removal == Removal::Delete {
                 div { class: "callout warning",
@@ -167,31 +203,40 @@ pub(super) fn HistorySettings(mut job: Signal<Job>) -> Element {
             Check {
                 label: "Save a version before replacing a file",
                 value: p.version_updates,
-                changed: move |v| job.write().options.plan.version_updates = v,
+                changed: move |v| {
+                    edit_existing.set(false);
+                    job.write().options.plan.version_updates = v;
+                },
             }
-            Check {
-                label: "Preserve newer destination files",
-                value: p.preserve_newer,
-                changed: move |v| job.write().options.plan.preserve_newer = v,
+            if disabled {
+                ExistingVersionLimits { job, edit_existing }
+            } else if !saves_versions {
+                div { class: "callout warning",
+                    "No new versions are being saved. These limits can still permanently delete existing versions after a backup."
+                }
             }
             div { class: "grid two",
                 Number {
                     label: "Versions per file",
+                    disabled,
                     value: p.versions_per_file as u64,
-                    hint: "Zero keeps all versions.",
+                    hint: "Zero disables the maximum version limit.",
                     changed: move |v: u64| {
                         job.write().options.plan.versions_per_file = v.min(u32::MAX.into()) as u32;
                     },
                 }
                 Number {
                     label: "Expire after (days)",
+                    disabled,
                     value: p.version_days as u64,
-                    hint: "Zero disables expiration.",
+                    hint: "Expired files are deleted during the next run of this backup job. Zero disables expiration.",
                     changed: move |v: u64| job.write().options.plan.version_days = v.min(u32::MAX.into()) as u32,
                 }
             }
             Number {
                 label: "Always keep at least",
+                hint: "Zero disables the minimum version limit.",
+                disabled,
                 value: p.minimum_versions as u64,
                 changed: move |v: u64| {
                     job.write().options.plan.minimum_versions = v.min(u32::MAX.into()) as u32;
@@ -226,6 +271,11 @@ pub(super) fn SafetySettings(mut job: Signal<Job>) -> Element {
                 label: "Protect read-only destination files",
                 value: s.protect_readonly,
                 changed: move |v| job.write().options.safety.protect_readonly = v,
+            }
+            Check {
+                label: "Preserve newer destination files",
+                value: s.preserve_newer,
+                changed: move |v| job.write().options.safety.preserve_newer = v,
             }
             Check {
                 label: "Require the destination folder to exist",

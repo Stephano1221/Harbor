@@ -103,7 +103,7 @@ fn loss_of_worker_recovers_stale_lease_and_validates_partial_bytes() {
     };
     j.options.execution.prevent_reboot = false;
     j.options.execution.prevent_sleep = false;
-    j.options.plan.preserve_newer = false;
+    j.options.safety.preserve_newer = false;
     j.options.transfer.resume_min_mib = 0;
     j.options.transfer.limit_kib_s = 256;
     j.options.transfer.buffer_kib = 64;

@@ -166,6 +166,7 @@ pub fn Number(
     label: &'static str,
     value: u64,
     #[props(default = "")] hint: &'static str,
+    #[props(default = false)] disabled: bool,
     changed: EventHandler<u64>,
 ) -> Element {
     rsx! {
@@ -173,6 +174,7 @@ pub fn Number(
             label,
             value: value.to_string(),
             hint,
+            disabled,
             changed: move |text: String| {
                 if let Ok(number) = text.parse() {
                     changed.call(number);
@@ -188,6 +190,7 @@ pub fn NumberInput(
     label: &'static str,
     value: String,
     #[props(default = "")] hint: &'static str,
+    #[props(default = false)] disabled: bool,
     #[props(default = false)] invalid: bool,
     changed: EventHandler<String>,
 ) -> Element {
@@ -196,6 +199,7 @@ pub fn NumberInput(
             span { class: "label", "{label}" }
             input {
                 r#type: "number",
+                disabled,
                 min: "0",
                 step: "1",
                 value,

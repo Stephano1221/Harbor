@@ -136,6 +136,21 @@ fn archive_restore_no_clobber_and_retention() {
 }
 
 #[test]
+fn retention_still_applies_when_no_new_versions_are_saved() {
+    let mut f = Sandbox::new();
+    for data in ["a", "ab", "abc"] {
+        f.put("item", data);
+        f.backup();
+    }
+    assert_eq!(f.home.versions(&f.job, "item", 10, 0).unwrap().len(), 2);
+    f.job.options.plan.version_updates = false;
+    f.job.options.plan.versions_per_file = 1;
+    f.put("item", "abcd");
+    f.backup();
+    assert_eq!(f.home.versions(&f.job, "item", 10, 0).unwrap().len(), 1);
+}
+
+#[test]
 fn archive_removed_files_and_recognize_renames() {
     let mut f = Sandbox::new();
     f.job.options.plan.removal = Removal::Archive;
@@ -209,7 +224,7 @@ fn age_size_filter_and_hidden_globs() {
 #[test]
 fn preserve_newer_then_force_refresh() {
     let mut f = Sandbox::new();
-    f.job.options.plan.preserve_newer = true;
+    f.job.options.safety.preserve_newer = true;
     f.put("a", b"source");
     f.seed("a", b"other");
     File::options()
@@ -222,7 +237,7 @@ fn preserve_newer_then_force_refresh() {
     assert_eq!(r.stats.preserved, 1);
     assert_eq!(r.outcome, Outcome::Warning);
     assert_eq!(f.get("a"), b"other");
-    f.job.options.plan.preserve_newer = false;
+    f.job.options.safety.preserve_newer = false;
     f.backup();
     assert_eq!(f.get("a"), b"source");
     f.job.options.plan.force = true;
