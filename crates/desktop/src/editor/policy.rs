@@ -189,12 +189,13 @@ pub(super) fn HistorySettings(mut job: Signal<Job>) -> Element {
                     changed: move |v| job.write().options.plan.detect_moves = v,
                 }
                 Check {
-                    label: "Remove empty folders",
+                    label: "Remove empty destination folders absent from the source",
                     value: p.remove_empty_dirs,
+                    hint: "Use only on a dedicated destination.",
                     changed: move |v| job.write().options.plan.remove_empty_dirs = v,
                 }
                 Check {
-                    label: "Also remove files this job never copied",
+                    label: "Remove destination files absent from the source",
                     value: p.remove_untracked,
                     hint: "Use only on a dedicated destination.",
                     changed: move |v| job.write().options.plan.remove_untracked = v,

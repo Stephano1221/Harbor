@@ -178,9 +178,9 @@ settings!(PlanOptions {
     move_min_bytes: u64 = 1,
     /// What to do with vanished source files. keep, archive or delete.
     removal: Removal = Removal::Keep,
-    /// Include files never backed up by this job when removing extras.
+    /// Remove destination files absent from the source.
     remove_untracked: bool = false,
-    /// Remove empty destination directories as well as files.
+    /// Remove empty destination folders absent from the source.
     remove_empty_dirs: bool = false,
     /// Keep a version of each replaced destination file.
     version_updates: bool = true,

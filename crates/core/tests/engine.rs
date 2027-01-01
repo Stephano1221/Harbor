@@ -151,6 +151,26 @@ fn retention_still_applies_when_no_new_versions_are_saved() {
 }
 
 #[test]
+fn empty_folder_cleanup_is_independent_of_untracked_file_removal() {
+    for removal in [Removal::Archive, Removal::Delete] {
+        let mut f = Sandbox::new();
+        f.put("keep", "source");
+        fs::create_dir(f.source.join("shared")).unwrap();
+        fs::create_dir_all(f.destination.join("shared")).unwrap();
+        fs::create_dir_all(f.destination.join("extra/nested")).unwrap();
+        f.seed("occupied/personal", "untracked");
+        f.job.options.plan.removal = removal;
+        f.job.options.plan.remove_untracked = false;
+        f.job.options.plan.remove_empty_dirs = true;
+        f.job.options.safety.protect_modified = true;
+        f.backup();
+        assert!(!f.destination.join("extra").exists());
+        assert!(f.destination.join("shared").is_dir());
+        assert_eq!(f.get("occupied/personal"), b"untracked");
+    }
+}
+
+#[test]
 fn archive_removed_files_and_recognize_renames() {
     let mut f = Sandbox::new();
     f.job.options.plan.removal = Removal::Archive;
