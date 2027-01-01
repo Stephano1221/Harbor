@@ -205,7 +205,7 @@ impl Home {
                             Phase::Prepare,
                             Level::Warning,
                             "",
-                            format!("VSS unavailable. Reading live source: {e:#}"),
+                            format!("VSS unavailable. Reading live files without a shadow copy. {e}"),
                         )?;
                         None
                     }
@@ -221,7 +221,7 @@ impl Home {
                 && let Err(e) = image.release()
             {
                 run.log
-                    .add(Phase::Finish, Level::Warning, "", format!("{e:#}"))?;
+                    .add(Phase::Finish, Level::Warning, "", e.to_string())?;
             }
             result
         })();

@@ -13,6 +13,7 @@ toml.workspace = true
 ctrlc = "3.5.4"
 
 [target.'cfg(windows)'.dependencies]
+harbor-platform.workspace = true
 windows-service = "0.8.1"
 
 [dev-dependencies]
