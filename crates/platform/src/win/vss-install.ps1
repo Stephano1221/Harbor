@@ -25,7 +25,7 @@ if ($hash -notmatch '^[a-f0-9]{64}$') { throw 'Missing helper digest' }
 $root = [IO.Path]::Combine([Environment]::GetFolderPath('ProgramFiles'), 'Harbor')
 
 $action = $task.Actions.Create(0)
-$action.Path = [IO.Path]::Combine($root, 'HarborVss.exe')
+$action.Path = [IO.Path]::Combine($root, 'HarborVss.exe') # Caution: This MUST only be put into an administrator-controlled folder. If replaced by an attacker, it could be used to perform a privilege escalation attack as the Task Scheduler task runs it using the SYSTEM account.
 $action.WorkingDirectory = $root
 $action.Arguments = $sid
 $security = "O:BAD:P(A;;FA;;;SY)(A;;FA;;;BA)(A;;FRFX;;;$sid)"
