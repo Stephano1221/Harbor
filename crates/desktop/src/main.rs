@@ -9,6 +9,8 @@ mod icons;
 mod library;
 mod paths;
 mod preferences;
+#[cfg(windows)]
+mod recovery;
 mod shell;
 mod state;
 mod theme;
@@ -91,26 +93,7 @@ fn main() {
     };
     let theme = theme::Theme::load(home.path());
     let model = state::Model::startup(&home);
-    let window = WindowBuilder::new()
-        .with_visible(!model.config.preferences.start_in_tray)
-        .with_focused(!model.config.preferences.start_in_tray)
-        .with_theme(Some(theme.window()))
-        .with_title("Harbor Backup")
-        .with_inner_size(LogicalSize::new(1140., 760.))
-        .with_min_inner_size(LogicalSize::new(830., 590.))
-        .with_resizable(true);
-    #[cfg(windows)]
-    let window = window.with_window_classname(harbor_platform::DESKTOP_CLASS);
-    let icon = desktop::tao::window::Icon::from_rgba(MARK.to_vec(), 64, 64).expect("Built-in icon");
-    let config = desktop::Config::new()
-        .with_window(window)
-        .with_exits_when_last_window_closes(true)
-        .with_close_behaviour(desktop::WindowCloseBehaviour::WindowCloses)
-        .with_menu(None)
-        .with_icon(icon)
-        .with_data_directory(home.path().join("webview"))
-        .with_disable_context_menu(true)
-        .with_background_color(theme.background());
+    let config = window_config(&home, theme, !model.config.preferences.start_in_tray);
     let launcher = LaunchBuilder::desktop()
         .with_cfg(config)
         .with_context(home)
@@ -121,15 +104,45 @@ fn main() {
     launcher.launch(app);
 }
 
+fn window_config(home: &Home, theme: theme::Theme, visible: bool) -> desktop::Config {
+    let window = WindowBuilder::new()
+        .with_visible(visible)
+        .with_focused(visible)
+        .with_theme(Some(theme.window()))
+        .with_title("Harbor Backup")
+        .with_inner_size(LogicalSize::new(1140., 760.))
+        .with_min_inner_size(LogicalSize::new(830., 590.))
+        .with_resizable(true);
+    #[cfg(windows)]
+    let window = window.with_window_classname(harbor_platform::DESKTOP_CLASS);
+    let icon = desktop::tao::window::Icon::from_rgba(MARK.to_vec(), 64, 64).expect("Built-in icon");
+    desktop::Config::new()
+        .with_window(window)
+        .with_exits_when_last_window_closes(true)
+        .with_close_behaviour(desktop::WindowCloseBehaviour::WindowCloses)
+        .with_menu(None)
+        .with_icon(icon)
+        .with_data_directory(home.path().join("webview"))
+        .with_disable_context_menu(true)
+        .with_background_color(theme.background())
+}
+
+type Service = Rc<Result<Scheduler, String>>;
+
 fn app() -> Element {
     let home = use_context::<Home>();
     let initial = use_context::<theme::Theme>();
     let theme = use_signal(|| initial);
     use_context_provider(|| theme);
     let mut ui = state::use_ui(home.clone());
-    let service =
-        use_hook(|| Rc::new(Scheduler::start(home.clone()).map_err(|e| format!("{e:#}"))));
+    let service = use_hook(|| {
+        try_consume_context::<Service>().unwrap_or_else(|| {
+            Rc::new(Scheduler::start(home.clone()).map_err(|e| format!("{e:#}")))
+        })
+    });
     commands::use_commands(ui);
+    #[cfg(windows)]
+    recovery::use_recovery(ui, theme, service.clone());
     use_future(move || {
         let host = service.clone();
         async move {

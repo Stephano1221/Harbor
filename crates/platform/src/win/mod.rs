@@ -20,6 +20,11 @@ pub use power::*;
 pub use startup::*;
 pub use vss::*;
 
+#[cfg(feature = "webview2-com")]
+mod webview;
+#[cfg(feature = "webview2-com")]
+pub use webview::*;
+
 fn wide(value: impl AsRef<OsStr>) -> Result<Vec<u16>> {
     let mut value: Vec<_> = value.as_ref().encode_wide().collect();
     ensure!(!value.contains(&0), "Embedded NUL in Windows argument");

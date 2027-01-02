@@ -54,6 +54,14 @@ pub fn use_commands(ui: Ui) {
     let available = tray.is_some();
     let hidden = use_hook(|| ui.model.peek().config.preferences.start_in_tray);
     use_effect(move || {
+        #[cfg(windows)]
+        let hidden = if let Some(visible) = crate::recovery::restored_visibility() {
+            // Dioxus applies the launch visibility to every new window.
+            desktop::window().set_visible(visible || !available);
+            !visible
+        } else {
+            hidden
+        };
         if hidden && !available {
             ui.show();
         } else if !hidden {
