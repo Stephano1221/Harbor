@@ -29,8 +29,12 @@ pub fn restored_visibility() -> Option<bool> {
     try_consume_context::<Replacement>().map(|p| p.visible)
 }
 
-fn needs_prompt(age: Option<Duration>) -> bool {
+// A replacement window gets a fresh DOM, but shares this session's warning.
+static WARNED: AtomicBool = AtomicBool::new(false);
+
+fn needs_prompt(age: Option<Duration>, warned: &AtomicBool) -> bool {
     age.is_some_and(|elapsed| elapsed < Duration::from_secs(60))
+        && !warned.swap(true, Ordering::Relaxed)
 }
 
 fn watch(previous: Option<Replacement>) -> Arc<AtomicBool> {
@@ -52,7 +56,8 @@ fn watch(previous: Option<Replacement>) -> Arc<AtomicBool> {
                 window.request_redraw();
             }
         };
-        if needs_prompt(previous.map(|p| p.started.elapsed())) {
+        let age = previous.map(|p| p.started.elapsed());
+        if needs_prompt(age, &WARNED) {
             // Never run a modal message loop inside a WebView2 callback.
             std::thread::spawn(move || {
                 rfd::MessageDialog::new()
@@ -60,6 +65,12 @@ fn watch(previous: Option<Replacement>) -> Arc<AtomicBool> {
                     .set_level(rfd::MessageLevel::Error)
                     .set_description("WebView2 stopped again. If you use an overlay such as RivaTuner Statistics Server, try closing it first. Select OK to reopen Harbor's window. The scheduler stays running.")
                     .show();
+                wake();
+            });
+        } else if let Some(delay) = age.and_then(|age| Duration::from_secs(5).checked_sub(age)) {
+            // Throttle immediate crashes without blocking the event loop.
+            std::thread::spawn(move || {
+                std::thread::sleep(delay);
                 wake();
             });
         } else {
@@ -112,8 +123,14 @@ pub fn use_recovery(ui: Ui, theme: Signal<Theme>, service: Service) {
 }
 
 #[test]
-fn repeated_failure_requires_acknowledgement() {
-    assert!(!needs_prompt(None));
-    assert!(needs_prompt(Some(Duration::from_secs(5))));
-    assert!(!needs_prompt(Some(Duration::from_secs(60))));
+fn repeated_failure_warns_only_once_per_session() {
+    let warned = AtomicBool::new(false);
+    let rapid = Some(Duration::from_secs(5));
+    assert!(!needs_prompt(None, &warned));
+    assert!(!needs_prompt(Some(Duration::from_secs(60)), &warned));
+    assert!(needs_prompt(rapid, &warned));
+    assert!(!needs_prompt(rapid, &warned));
+    assert!(!needs_prompt(Some(Duration::from_secs(120)), &warned));
+    assert!(!needs_prompt(rapid, &warned));
+    assert!(needs_prompt(rapid, &AtomicBool::new(false)));
 }
