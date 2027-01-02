@@ -34,7 +34,28 @@ fn startup_error(error: anyhow::Error) {
         .show();
 }
 
+#[cfg(windows)]
+fn register_startup() -> anyhow::Result<()> {
+    let home = Home::discover()?;
+    let mut startup = harbor_platform::Startup::load(home.path())?;
+    startup.set_enabled(true);
+    startup.save_with(|| Ok(()))
+}
+
 fn main() {
+    // Setup must not open a window or activate another running copy.
+    #[cfg(windows)]
+    match std::env::args_os()
+        .nth(1)
+        .as_deref()
+        .and_then(std::ffi::OsStr::to_str)
+    {
+        Some("--register-startup") => std::process::exit(i32::from(register_startup().is_err())),
+        Some("--unregister-startup") => std::process::exit(i32::from(
+            harbor_platform::Startup::remove_for_current_exe().is_err(),
+        )),
+        _ => {}
+    }
     // The elevated setup process must not activate the existing desktop.
     #[cfg(windows)]
     if let Some(status) = harbor_platform::vss_setup_status() {

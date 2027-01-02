@@ -64,6 +64,7 @@ jobs:
           groups = defaultdict(list)
           attributions = defaultdict(set)
           groups[apache].append("Rust standard library (https://github.com/rust-lang/rust)")
+          groups[read(Path("scripts/licenses/Inno-Setup.txt"))].append("Inno Setup (Windows installer)")
 
           def include(label, text):
               # Preserve custom appendices, exceptions and attribution after the terms.

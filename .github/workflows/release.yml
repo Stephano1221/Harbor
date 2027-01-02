@@ -114,8 +114,57 @@ jobs:
           path: assets/*
           if-no-files-found: error
 
-  release:
+  installer:
     needs: [build, version]
+    runs-on: windows-latest
+    env:
+      VERSION: ${{ needs.version.outputs.number }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: '*-windows-latest'
+          path: target/release
+          merge-multiple: true
+      - name: Package Windows executables
+        run: |
+          foreach ($name in 'Harbor', 'harborctl') {
+            Rename-Item "target/release/$name-v$env:VERSION-windows-x64.exe" "$name.exe"
+          }
+          & "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" "/DVersion=$env:VERSION" scripts/Harbor.iss
+      - name: Test installation and removal on the clean runner
+        run: |
+          $dir = Join-Path $env:RUNNER_TEMP 'Harbor Test'
+          $env:HARBOR_HOME = Join-Path $env:RUNNER_TEMP 'Test Profile'
+          $setup = "dist/HarborSetup-v$env:VERSION-windows-x64.exe"
+          $argsList = "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /DIR=`"$dir`" /TASKS=startmenu,desktop,startup"
+          $install = Start-Process $setup $argsList -Wait -PassThru
+          if ($install.ExitCode) { throw "Setup failed with $($install.ExitCode)" }
+          $links = 'Programs', 'DesktopDirectory' | ForEach-Object {
+            Join-Path ([Environment]::GetFolderPath($_)) 'Harbor.lnk'
+          }
+          $shell = New-Object -ComObject WScript.Shell
+          foreach ($link in $links) {
+            if ($shell.CreateShortcut($link).TargetPath -ne "$dir\Harbor.exe") { throw "Invalid $link" }
+          }
+          $run = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run'
+          $entry = (Get-ItemProperty $run).'Harbor Backup'
+          if (!$entry -or !$entry.StartsWith("`"$dir\Harbor.exe`" --home ")) { throw 'Missing startup entry' }
+          $files = @("$dir\Harbor.exe", "$dir\harborctl.exe") + $links
+          foreach ($file in $files) { if (!(Test-Path $file)) { throw "Missing $file" } }
+          $remove = Start-Process "$dir\unins000.exe" '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART' -Wait -PassThru
+          if ($remove.ExitCode) { throw "Uninstall failed with $($remove.ExitCode)" }
+          foreach ($file in $files) { if (Test-Path $file) { throw "Left behind $file" } }
+          if ((Get-ItemProperty $run).'Harbor Backup') { throw 'Startup entry still present' }
+          if (!(Test-Path "$env:HARBOR_HOME\config.toml")) { throw 'Missing profile' }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: HarborSetup
+          path: dist/HarborSetup-*.exe
+          if-no-files-found: error
+
+  release:
+    needs: [installer, version]
     runs-on: ubuntu-latest
     steps:
       - name: Checkout Repository
