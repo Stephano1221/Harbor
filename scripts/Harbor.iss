@@ -95,12 +95,14 @@ begin
 end;
 
 #include "uninstall-profile.iss"
+#include "uninstall-vss.iss"
 
 procedure CurUninstallStepChanged(Step: TUninstallStep);
 begin
   if Step = usUninstall then begin
     ChooseProfileData;
     WaitForHarbor;
+    RemoveVssTask;
     if FileExists(ExpandConstant('{app}\Harbor.exe')) then
       UpdateStartup('--unregister-startup');
   end;

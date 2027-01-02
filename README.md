@@ -85,7 +85,7 @@ To build a more optimised executable, run:
 cargo build --release --workspace
 ```
 
-To package the Windows release binaries, install Inno Setup 6.3 or later in the 6.x series and run this from the repository root in PowerShell. Use the version from `Cargo.toml`. The installer is written to `dist`.
+To package the Windows release binaries, install Inno Setup 6.4 or later in the 6.x series and run this from the repository root in PowerShell. Use the version from `Cargo.toml`. The installer is written to `dist`.
 
 ```powershell
 & "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" /DVersion=0.2.0 scripts/Harbor.iss
