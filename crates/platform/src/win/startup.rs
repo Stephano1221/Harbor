@@ -85,6 +85,19 @@ pub struct Startup {
 }
 
 impl Startup {
+    /// Uninstall must leave a registration for a different Harbor copy intact.
+    pub fn remove_for_current_exe() -> Result<()> {
+        let exe = std::env::current_exe()?;
+        if let Some(line) = read()?
+            && belongs_to(&line, &exe)
+        {
+            let mut entry = Self::new(Some(line.clone()), line);
+            entry.set_enabled(false);
+            entry.save_with(|| Ok(()))?;
+        }
+        Ok(())
+    }
+
     pub fn load(home: &Path) -> Result<Self> {
         let original = read().context("Read Harbor's Windows startup setting")?;
         let target = command(&std::env::current_exe()?, home);
@@ -137,9 +150,26 @@ impl Startup {
     }
 }
 
+fn belongs_to(line: &std::ffi::OsStr, exe: &Path) -> bool {
+    let mut prefix = OsString::from("\"");
+    prefix.push(exe);
+    prefix.push("\" --home \"");
+    line.as_encoded_bytes()
+        .starts_with(prefix.as_encoded_bytes())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn uninstall_matches_only_its_own_executable_across_profiles() {
+        let exe = Path::new(r"C:\My Programs\Harbor.exe");
+        let line = command(exe, Path::new(r"D:\Second profile"));
+        assert!(belongs_to(&line, exe));
+        assert!(!belongs_to(&line, Path::new(r"C:\My Programs\Harbor")));
+        assert!(!belongs_to(&line, Path::new(r"D:\Harbor.exe")));
+    }
 
     #[test]
     fn another_copy_or_profile_is_preserved_until_cleared_or_replaced() {

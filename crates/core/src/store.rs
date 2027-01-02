@@ -93,13 +93,30 @@ impl Home {
         } else {
             Config::default()
         };
+        let previous: Vec<_> = config.jobs.iter().map(|job| job.id).collect();
         let value = edit(&mut config)?;
         config.validate()?;
+        // Hold each removed job's run lock through the commit and index cleanup.
+        let mut removed = Vec::new();
+        for id in previous {
+            if !config.jobs.iter().any(|job| job.id == id) {
+                let guard = self.lock_file(&id.to_string())?;
+                guard
+                    .try_lock()
+                    .context("Stop the backup before removing it")?;
+                removed.push((id, guard));
+            }
+        }
         let mut temp = NamedTempFile::new_in(&self.path)?;
         temp.write_all(toml::to_string_pretty(&config)?.as_bytes())?;
         temp.as_file_mut().sync_all()?;
         temp.persist(self.config_path())
             .context("Commit configuration")?;
+        // A failed configuration write must leave the verification baseline intact.
+        for (id, _) in &removed {
+            self.remove_index(*id)
+                .with_context(|| format!("Job {id} removed but index cleanup failed"))?;
+        }
         Ok(value)
     }
 

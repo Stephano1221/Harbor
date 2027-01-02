@@ -177,7 +177,7 @@ pub fn Forget(job: Job) -> Element {
                 "aria-modal": "true",
                 h2 { "Remove “{job.name}”?" }
                 p {
-                    "This stops scheduling and removes the job from Harbor. Files at the source, destination and in version history stay on disk."
+                    "This stops scheduling and deletes the job and its local index. Source files, backups and version history stay on disk."
                 }
                 div { class: "actions end",
                     button { class: "btn", onclick: move |_| ui.close(), "Cancel" }

@@ -4,7 +4,13 @@ A Windows desktop app for automatic, one-way folder backups. Harbor keeps the cu
 
 ![Backups Page](images/backups_dark_theme.png)
 
-**Start here** — Download the standalone **Harbor** Windows executable from [GitHub Releases](https://github.com/Stephano1221/Harbor/releases/latest), rename it to **Harbor.exe** and open it. The app starts with no jobs in a fresh profile. The separate **harborctl.exe** runs the same engine from PowerShell and can host the scheduler.
+**Start here** — Download **HarborSetup-v…-windows-x64.exe** from [GitHub Releases](https://github.com/Stephano1221/Harbor/releases/latest). Choose a writable folder for **Harbor.exe** and **harborctl.exe**. Setup installs for your Windows account and offers Start menu and desktop shortcuts, launch at sign-in and the option to open Harbor when setup finishes.
+
+Selecting launch at sign-in replaces any previous Harbor sign-in entry. Leaving it unchecked keeps your current setting. You can change it later in Preferences.
+
+Uninstalling keeps your data by default. Removing settings and jobs also removes all job indexes. You can clear indexes or run history separately. Selecting all three and confirming deletes everything in `%LOCALAPPDATA%\Harbor`. Backup destinations and profiles outside that folder are untouched. Silent uninstalls keep all profile data.
+
+Standalone downloads are also available. Rename the desktop executable to **Harbor.exe** and open it. A fresh profile starts with no jobs. **harborctl.exe** runs the same engine from PowerShell and can host the scheduler.
 
 **Appearance** — Harbor opens in **Dark** by default. Select **Light** or **Dark** near the bottom of the sidebar at any time. Harbor remembers the choice for this profile.
 
@@ -26,7 +32,7 @@ Harbor opens one desktop per Windows session. Launching **Harbor.exe** again bri
 
 **Preferences → General → Desktop** has two independent launch options, both off by default. **Launch Harbor when I sign in to Windows** registers this executable and profile for your Windows account. **Start Harbor in the tray** hides the window and taskbar button on launch, including manual launches. Enable both to start quietly at sign-in. Click **Save changes** to apply your choices. Click the tray icon or launch Harbor again to open the window.
 
-Closing the window normally leaves the scheduler running in the notification area. To exit when you close the window, open **Preferences → General → Desktop**, clear **Keep Harbor running in the tray when the window closes** and click **Save changes**. You can always exit with **Quit Harbor** in Preferences or the notification menu. Automatic jobs need a running desktop instance, `harborctl watch`, or the [optional service](docs/WINDOWS.md). This package makes no startup or service changes by itself.
+Closing the window normally leaves the scheduler running in the notification area. To exit when you close the window, open **Preferences → General → Desktop**, clear **Keep Harbor running in the tray when the window closes** and click **Save changes**. You can always exit with **Quit Harbor** in Preferences or the notification menu. Automatic jobs need a running desktop instance, `harborctl watch`, or the [optional service](docs/WINDOWS.md). The installer leaves services unchanged.
 
 ## What is protected
 
@@ -77,6 +83,12 @@ To build a more optimised executable, run:
 
 ```shell
 cargo build --release --workspace
+```
+
+To package the Windows release binaries, install Inno Setup 6.4 or later in the 6.x series and run this from the repository root in PowerShell. Use the version from `Cargo.toml`. The installer is written to `dist`.
+
+```powershell
+& "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" /DVersion=0.2.0 scripts/Harbor.iss
 ```
 
 For more information on building, visit the <a href="https://doc.rust-lang.org/cargo/commands/cargo-build.html">Cargo Book</a>.
