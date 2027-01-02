@@ -13,6 +13,7 @@ ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
 MinVersion=10.0
 WizardStyle=modern
+UninstallDisplayName=Harbor
 UninstallDisplayIcon={app}\Harbor.exe
 OutputDir=..\dist
 OutputBaseFilename=HarborSetup-v{#Version}-windows-x64

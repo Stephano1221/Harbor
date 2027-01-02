@@ -142,6 +142,10 @@ jobs:
           $argsList = "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /DIR=`"$dir`" /TASKS=startmenu,desktop,startup"
           $install = Start-Process $setup $argsList -Wait -PassThru
           if ($install.ExitCode) { throw "Setup failed with $($install.ExitCode)" }
+          $app = Get-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\HarborBackup_is1'
+          if ($app.DisplayName -cne 'Harbor' -or $app.DisplayVersion -ne $env:VERSION) {
+            throw 'Incorrect Harbor name or version in Installed Apps'
+          }
           $links = 'Programs', 'DesktopDirectory' | ForEach-Object {
             Join-Path ([Environment]::GetFolderPath($_)) 'Harbor.lnk'
           }
