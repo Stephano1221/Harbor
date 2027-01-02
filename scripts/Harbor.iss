@@ -52,8 +52,53 @@ begin
     UpdateStartup('--register-startup');
 end;
 
+function InUse(Path: String): Boolean;
+var
+  Stream: TFileStream;
+begin
+  Result := False;
+  if not FileExists(Path) then Exit;
+  { Windows denies write access while an executable is mapped into a process. }
+  try
+    Stream := TFileStream.Create(Path, fmOpenWrite or fmShareDenyNone);
+    Stream.Free;
+  except
+    Result := True;
+  end;
+end;
+
+procedure WaitForHarbor;
+var
+  Desktop, CLI: String;
+  I, ExitCode: Integer;
+begin
+  Desktop := ExpandConstant('{app}\Harbor.exe');
+  CLI := ExpandConstant('{app}\harborctl.exe');
+  repeat
+    if InUse(Desktop) then begin
+      { Quit through the tray command so active jobs retain their confirmation. }
+      for I := 1 to 100 do begin
+        if not InUse(Desktop) then Break;
+        if (I = 1) or ((I mod 10 = 0) and (ExitCode <> 0)) then begin
+          if not Exec(Desktop, '--quit-for-uninstall', ExpandConstant('{app}'),
+                      SW_HIDE, ewWaitUntilTerminated, ExitCode) then
+            ExitCode := 1;
+        end;
+        Sleep(100);
+      end;
+    end;
+    if not InUse(Desktop) and not InUse(CLI) then Exit;
+    if SuppressibleMsgBox('Harbor files are still in use. Finish active jobs, choose Quit Harbor in the tray menu and close any running harborctl commands. Then select Retry.',
+                          mbError, MB_RETRYCANCEL, IDCANCEL) <> IDRETRY then
+      Abort;
+  until False;
+end;
+
 procedure CurUninstallStepChanged(Step: TUninstallStep);
 begin
-  if (Step = usUninstall) and FileExists(ExpandConstant('{app}\Harbor.exe')) then
-    UpdateStartup('--unregister-startup');
+  if Step = usUninstall then begin
+    WaitForHarbor;
+    if FileExists(ExpandConstant('{app}\Harbor.exe')) then
+      UpdateStartup('--unregister-startup');
+  end;
 end;

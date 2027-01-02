@@ -42,6 +42,34 @@ pub struct DesktopInstance {
 }
 
 impl DesktopInstance {
+    // Only the copy being removed should quit. Use a short event name even
+    // when the executable is installed under a long or non-Unicode path.
+    fn quit_event() -> Result<String> {
+        use std::hash::{DefaultHasher, Hash, Hasher};
+        let mut hash = DefaultHasher::new();
+        std::env::current_exe()?.canonicalize()?.hash(&mut hash);
+        Ok(format!("{DESKTOP_CLASS}.Quit.{:016x}", hash.finish()))
+    }
+
+    pub fn listen_for_uninstall(quit: impl Fn() + Send + 'static) -> Result<Option<Self>> {
+        Self::register(&Self::quit_event()?, quit)
+    }
+
+    pub fn request_uninstall_quit() -> Result<()> {
+        use windows_sys::Win32::System::Threading::{EVENT_MODIFY_STATE, OpenEventW};
+        let name = wide(format!(r"Local\{}", Self::quit_event()?))?;
+        // SAFETY: the name is terminated and the returned handle is owned.
+        let raw = unsafe { OpenEventW(EVENT_MODIFY_STATE, 0, name.as_ptr()) };
+        if raw.is_null() {
+            return Err(io::Error::last_os_error().into());
+        }
+        // SAFETY: OpenEventW succeeded and this is the only owner.
+        let handle = unsafe { OwnedHandle::from_raw_handle(raw) };
+        // SAFETY: handle remains open through SetEvent.
+        check(unsafe { SetEvent(handle.as_raw_handle()) })?;
+        Ok(())
+    }
+
     /// Returns None to a subsequent launch after notifying the first.
     /// The callback runs on a worker and should only wake the UI thread.
     pub fn claim(activate: impl Fn() + Send + 'static) -> Result<Option<Self>> {

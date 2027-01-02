@@ -50,6 +50,9 @@ fn main() {
         .as_deref()
         .and_then(std::ffi::OsStr::to_str)
     {
+        Some("--quit-for-uninstall") => std::process::exit(i32::from(
+            harbor_platform::DesktopInstance::request_uninstall_quit().is_err(),
+        )),
         Some("--register-startup") => std::process::exit(i32::from(register_startup().is_err())),
         Some("--unregister-startup") => std::process::exit(i32::from(
             harbor_platform::Startup::remove_for_current_exe().is_err(),

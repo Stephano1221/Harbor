@@ -81,6 +81,19 @@ pub fn use_commands(ui: Ui) {
     });
     #[cfg(windows)]
     {
+        use_future(move || async move {
+            let quit = std::sync::Arc::new(tokio::sync::Notify::new());
+            let Ok(Some(_listener)) = harbor_platform::DesktopInstance::listen_for_uninstall({
+                let quit = quit.clone();
+                move || quit.notify_one()
+            }) else {
+                return;
+            };
+            loop {
+                quit.notified().await;
+                ui.quit();
+            }
+        });
         let activation = use_context::<std::sync::Arc<tokio::sync::Notify>>();
         use_future(move || {
             let activation = activation.clone();
