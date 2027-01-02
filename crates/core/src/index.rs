@@ -107,6 +107,24 @@ impl Home {
         self.path().join("index").join(format!("{id}.sqlite3"))
     }
 
+    pub(crate) fn remove_index(&self, id: Uuid) -> Result<()> {
+        let path = self.index_path(id);
+        let dir = path.parent().unwrap();
+        match fs::symlink_metadata(dir) {
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(()),
+            entry => ensure!(entry?.is_dir(), "Expected a local index directory"),
+        }
+        for suffix in ["", "-wal", "-shm", "-journal"] {
+            let file = path.with_extension(format!("sqlite3{suffix}"));
+            match fs::remove_file(&file) {
+                Ok(()) => {}
+                Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+                Err(e) => return Err(e).with_context(|| format!("Remove {}", file.display())),
+            }
+        }
+        Ok(())
+    }
+
     /// The latest plan is retained until the next scan for this job. Page it
     /// directly from disk rather than materializing millions of rows in a UI.
     pub fn plan_page(&self, id: Uuid, limit: u32, offset: u64) -> Result<Vec<Step>> {

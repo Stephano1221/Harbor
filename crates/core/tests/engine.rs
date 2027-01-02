@@ -7,6 +7,41 @@ use std::{
 };
 
 #[test]
+fn removing_job_clears_only_its_index_after_commit() {
+    let s = Sandbox::new();
+    s.home.save_job(s.job.clone()).unwrap();
+    s.put("file", "data");
+    s.backup();
+    let id = s.job.id;
+    let dir = s.home.path().join("index");
+    let other = dir.join(format!("{}.sqlite3", Job::default().id));
+    fs::write(&other, "other").unwrap();
+    let lock = File::open(s.home.path().join("locks").join(format!("{id}.lock"))).unwrap();
+    lock.lock().unwrap();
+    let remove = || {
+        s.home.update(|cfg| {
+            cfg.jobs.clear();
+            Ok(())
+        })
+    };
+    assert!(remove().is_err());
+    assert_eq!(s.home.load().unwrap().jobs.len(), 1);
+    assert!(s.home.plan_run(id).unwrap().is_some());
+    drop(lock);
+    for suffix in ["-wal", "-shm", "-journal"] {
+        fs::write(dir.join(format!("{id}.sqlite3{suffix}")), "").unwrap();
+    }
+    remove().unwrap();
+    assert!(s.home.load().unwrap().jobs.is_empty());
+    assert_eq!(fs::read_dir(dir).unwrap().count(), 1);
+    assert_eq!(fs::read(other).unwrap(), b"other");
+    assert_eq!(s.get("file"), b"data");
+    s.home.save_job(s.job.clone()).unwrap();
+    assert_eq!(s.home.plan_run(id).unwrap(), None);
+    remove().unwrap();
+}
+
+#[test]
 fn progress_counts_noop_planning_independent_verification_and_cleanup() {
     let mut s = Sandbox::new();
     s.put("a/vanished", "12345");

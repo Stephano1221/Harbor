@@ -8,7 +8,7 @@ A Windows desktop app for automatic, one-way folder backups. Harbor keeps the cu
 
 Selecting launch at sign-in replaces any previous Harbor sign-in entry. Leaving it unchecked keeps your current setting. You can change it later in Preferences.
 
-Uninstalling keeps your data by default. You can remove settings and jobs, job indexes, or run history separately. Selecting all three and confirming deletes everything in `%LOCALAPPDATA%\Harbor`. Backup destinations and profiles outside that folder are untouched. Silent uninstalls keep all profile data.
+Uninstalling keeps your data by default. Removing settings and jobs also removes all job indexes. You can clear indexes or run history separately. Selecting all three and confirming deletes everything in `%LOCALAPPDATA%\Harbor`. Backup destinations and profiles outside that folder are untouched. Silent uninstalls keep all profile data.
 
 Standalone downloads are also available. Rename the desktop executable to **Harbor.exe** and open it. A fresh profile starts with no jobs. **harborctl.exe** runs the same engine from PowerShell and can host the scheduler.
 

@@ -110,7 +110,7 @@ enum Command {
     Import {
         file: PathBuf,
     },
-    /// Forget a job without deleting any backup files.
+    /// Remove a job and its local index without deleting backup files.
     Forget(JobRef),
     Enable(JobRef),
     Disable(JobRef),

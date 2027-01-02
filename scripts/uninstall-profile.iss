@@ -1,6 +1,8 @@
 var
   Profile: String;
   RemoveSettings, RemoveIndexes, RemoveHistory: Boolean;
+  Settings, Indexes: TNewCheckBox;
+  IndexesOnly: Boolean;
 
 { Only offer cleanup for the default local profile. Never follow a junction
   into another profile, a portable installation or a backup destination. }
@@ -83,10 +85,20 @@ begin
   AddText(Form, 40, Top + 23, Detail);
 end;
 
+procedure SettingsChanged(Sender: TObject);
+begin
+  if Settings.Checked then begin
+    IndexesOnly := Indexes.Checked;
+    Indexes.Checked := True;
+  end else
+    Indexes.Checked := IndexesOnly;
+  Indexes.Enabled := not Settings.Checked;
+end;
+
 procedure ChooseProfileData;
 var
   Form: TSetupForm;
-  Settings, Indexes, History: TNewCheckBox;
+  History: TNewCheckBox;
   Proceed, Cancel: TNewButton;
 begin
   if UninstallSilent then Exit;
@@ -98,9 +110,10 @@ begin
     AddText(Form, 20, 16, 'Which local data should Harbor permanently delete? Leave all boxes clear to keep your data for a future installation.');
     AddText(Form, 20, 56, Profile);
     Settings := AddChoice(Form, 94, 'Settings and backup jobs',
-      'Remove job definitions, schedules and preferences. You will need to recreate or import your jobs if you reinstall Harbor.');
+      'Remove job definitions, schedules, preferences and all job indexes. You will need to recreate or import your jobs if you reinstall Harbor.');
     Indexes := AddChoice(Form, 158, 'Job indexes (' + IndexSize + ' total)',
       'Forget cached hashes, saved plans and file ownership records. The next backup must rescan files and establish a new verification baseline.');
+    Settings.OnClick := @SettingsChanged;
     History := AddChoice(Form, 222, 'Run history and logs',
       'Erase past run reports, errors and activity records for all jobs in this profile.');
     AddText(Form, 20, 288, 'Selecting all three deletes the entire folder above, including caches and any other files in it. Files outside this folder are unaffected.');
@@ -119,7 +132,7 @@ begin
     repeat
       if Form.ShowModal <> mrOk then Abort;
       RemoveSettings := Settings.Checked;
-      RemoveIndexes := Indexes.Checked;
+      RemoveIndexes := RemoveSettings or Indexes.Checked;
       RemoveHistory := History.Checked;
       if not (RemoveSettings and RemoveIndexes and RemoveHistory) then Break;
     until MsgBox('Permanently delete this entire folder and everything in it?' + #13#10#13#10 +
@@ -149,7 +162,10 @@ begin
       Success := DeleteProfileFile('preferences.toml') and Success;
     end;
     if RemoveIndexes and DirExists(Profile + '\index') then
-      Success := DelTree(Profile + '\index', True, True, True) and Success;
+      if LocalDirectory(Profile + '\index') then
+        Success := DelTree(Profile + '\index', True, True, True) and Success
+      else
+        Success := False;
     if RemoveHistory then begin
       Success := DeleteProfileFile('history.sqlite3') and Success;
       Success := DeleteProfileFile('history.sqlite3-wal') and Success;

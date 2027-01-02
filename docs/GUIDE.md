@@ -102,7 +102,9 @@ If you lost the original profile, load the original job ID with the CLI import c
 
 By default, replacing a file retains its previous version. Age and count limits both default to unlimited. Set limits under **Versions** as appropriate for available space. A minimum version count protects recent copies from age pruning. Retention can permanently discard older versions. Plan for previous versions, partials and any retained basis when sizing the drive. Version history is per file, without whole-tree point-in-time rollback.
 
-Removing a job stops automatic scheduling and keeps the data on disk. Use **Export job** on its details page for a standalone TOML file. **Preferences → Export settings and jobs** writes the entire saved configuration. Export to a separate folder outside the profile. Keep a trusted export if you need to reattach its exact job ID later.
+Removing a job stops scheduling and deletes its local index, including cached hashes, the latest plan and file ownership records. Source files, backups, saved versions and run history remain. A recreated job gets a new ID and starts with an empty index. Importing the original ID cannot restore a deleted index.
+
+Use **Export job** on its details page for a standalone TOML file. **Preferences → Export settings and jobs** writes the entire saved configuration. Export to a separate folder outside the profile.
 
 **Backups → Import job** accepts either export. Choose one job from a multi-job file. The desktop opens it in the editor with a new ID and automatic execution disabled. Global preferences and existing jobs are left alone. Review paths, scripts, devices, mail and removal settings before saving or running. CLI `import` accepts a standalone job, preserves its ID, replaces a matching job and honors the file’s enabled state.
 
