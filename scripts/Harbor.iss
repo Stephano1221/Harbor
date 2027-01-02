@@ -28,6 +28,10 @@ Name: "startup"; Description: "Launch Harbor when I sign in to Windows"; Flags: 
 Source: "..\target\release\Harbor.exe"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\target\release\harborctl.exe"; DestDir: "{app}"; Flags: ignoreversion
 
+[UninstallDelete]
+; A previous uninstall may have left the directory in place before setup ran.
+Type: dirifempty; Name: "{app}"
+
 [Icons]
 Name: "{userprograms}\Harbor"; Filename: "{app}\Harbor.exe"; WorkingDir: "{app}"; Tasks: startmenu
 Name: "{userdesktop}\Harbor"; Filename: "{app}\Harbor.exe"; WorkingDir: "{app}"; Tasks: desktop

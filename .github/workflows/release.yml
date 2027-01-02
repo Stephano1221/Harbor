@@ -135,6 +135,8 @@ jobs:
       - name: Test installation and removal on the clean runner
         run: |
           $dir = Join-Path $env:RUNNER_TEMP 'Harbor Test'
+          # Reproduce a reinstall into an empty directory left by an older version.
+          New-Item -ItemType Directory -Path $dir | Out-Null
           $env:HARBOR_HOME = Join-Path $env:RUNNER_TEMP 'Test Profile'
           $setup = "dist/HarborSetup-v$env:VERSION-windows-x64.exe"
           $argsList = "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /DIR=`"$dir`" /TASKS=startmenu,desktop,startup"
@@ -157,6 +159,7 @@ jobs:
           $remove = Start-Process "$dir\unins000.exe" '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART' -Wait -PassThru
           if ($remove.ExitCode) { throw "Uninstall failed with $($remove.ExitCode)" }
           if (!$desktop.HasExited) { throw 'Uninstall left Harbor running' }
+          if (Test-Path -LiteralPath $dir) { throw "Uninstall left behind $dir" }
           foreach ($file in $files) { if (Test-Path $file) { throw "Left behind $file" } }
           if ((Get-ItemProperty $run).'Harbor Backup') { throw 'Startup entry still present' }
           if (!(Test-Path "$env:HARBOR_HOME\config.toml")) { throw 'Missing profile' }
