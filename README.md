@@ -6,7 +6,9 @@ A Windows desktop app for automatic, one-way folder backups. Harbor keeps the cu
 
 **Start here** — Download **HarborSetup-v…-windows-x64.exe** from [GitHub Releases](https://github.com/Stephano1221/Harbor/releases/latest). Choose a writable folder for **Harbor.exe** and **harborctl.exe**. Setup installs for your Windows account and offers Start menu and desktop shortcuts, launch at sign-in and the option to open Harbor when setup finishes.
 
-Selecting launch at sign-in replaces any previous Harbor sign-in entry. Leaving it unchecked keeps your current setting. You can change it later in Preferences. Uninstalling from Windows Settings keeps your profile and backups.
+Selecting launch at sign-in replaces any previous Harbor sign-in entry. Leaving it unchecked keeps your current setting. You can change it later in Preferences.
+
+Uninstalling keeps your data by default. You can remove settings and jobs, job indexes, or run history separately. Selecting all three and confirming deletes everything in `%LOCALAPPDATA%\Harbor`. Backup destinations and profiles outside that folder are untouched. Silent uninstalls keep all profile data.
 
 Standalone downloads are also available. Rename the desktop executable to **Harbor.exe** and open it. A fresh profile starts with no jobs. **harborctl.exe** runs the same engine from PowerShell and can host the scheduler.
 

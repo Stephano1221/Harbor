@@ -94,11 +94,16 @@ begin
   until False;
 end;
 
+#include "uninstall-profile.iss"
+
 procedure CurUninstallStepChanged(Step: TUninstallStep);
 begin
   if Step = usUninstall then begin
+    ChooseProfileData;
     WaitForHarbor;
     if FileExists(ExpandConstant('{app}\Harbor.exe')) then
       UpdateStartup('--unregister-startup');
   end;
+  if Step = usPostUninstall then
+    RemoveProfileData;
 end;
